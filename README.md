@@ -62,7 +62,7 @@ pytest -q                                              # unit tests; integration
 - **OpenAI:** set `LLM_PROVIDER=openai` and `OPENAI_API_KEY` in `.env` (never commit it).
 - **TGI:** OpenAI-compatible endpoint — point the OpenAI client base URL at it.
 
-## ⚠️ Known dataset limitation (important)
+##  Known dataset limitation 
 `scientific_papers/pubmed` contains only `article`, `abstract`, `section_names` —
 **no PubMed ID, title, or date**. So filtering PubMedQA to IDs in the 5,000-abstract
 subset (PDF Phase 4) cannot work by ID. This repo: (1) uses deterministic hash
