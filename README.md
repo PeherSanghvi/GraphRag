@@ -4,10 +4,13 @@ GraphRAG for Scientific Literature: semantic chunking + Neo4j knowledge graph +
 graph-enhanced retrieval over PubMed abstracts, with rigorous evaluation.
 Built from the project PDF (5 phases) and the master prompt (10 stages, 7-page UI).
 
-> **Honest status:** code-complete and unit-tested (20 passed, 2 integration tests
-> skipped). Live Neo4j / LLM / dataset / evaluation runs require your machine
-> (Docker + credentials) — see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> **Honest status (18 Dec 2026):** UI verified live on peher's localhost:8501 —
+> 6,000 real abstracts in Research Library, Semantic Chunking + t-SNE working,
+> Neo4j connected with APOC+GDS. Graph ingestion and evaluation had not run yet
+> on her machine (Chunks/Entities/Relationships = 0), so answers said
+> "insufficient evidence". Unit tests: 30 passed, 2 integration skipped.
 > No metrics are claimed until evaluation actually runs.
+> See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## Architecture
 ```
@@ -43,6 +46,28 @@ python scripts/check_environment.py
 > SciSpacy note: `scispacy==0.6.2` needs `spacy>=3.7,<3.9`, `numpy<2`, and its
 > `nmslib` dependency is fragile on Python 3.12 (upstream suggests mamba
 > `nmslib` or `nmslib-metabrainz`). Python 3.11 is the smoothest choice.
+
+## How to use the app (plain language)
+Left sidebar = pages. **Research Assistant** ask questions (needs ingestion +
+LLM) · **Knowledge Graph** see papers/chunks/entities connected ·
+**Research Library** browse downloaded abstracts · **Semantic Chunking**
+compare chunking strategies · **Model Evaluation** quality scores ·
+**RAG Comparison** Traditional vs GraphRAG answers · **Configuration**
+connection/health checks. Every page explains itself at the top, and a setup
+banner tells you exactly which step is pending and the command to run.
+**Counts showing 0 / "insufficient evidence" = ingestion has not run yet**,
+not a broken app: run the ingest command below, then refresh.
+
+## Update + re-run (already cloned)
+```bash
+git pull
+docker compose up -d
+python scripts/ingest_graph.py --strategies fixed sentence --skip-similar
+streamlit run app.py            # http://localhost:8501, then refresh the page
+# later, when semantic chunks are built:
+python scripts/ingest_graph.py --strategies semantic
+python scripts/run_evaluation.py --manual-10
+```
 
 ## Run the pipeline
 ```bash
@@ -82,7 +107,11 @@ not guarantee good answers — read per-question outputs critically.
 - **Vector index missing:** rerun `scripts/ingest_graph.py` (idempotent).
 - **SciSpacy install fails:** see note above; try Python 3.11 / mamba.
 - **LLM unavailable in UI:** check Configuration page status; start Ollama or set key.
-- **Empty pages:** run download → chunks → ingest in order; pages show guidance.
+- **Empty pages / counts 0 / "insufficient evidence":** ingestion has not run
+  yet. Run `python scripts/ingest_graph.py --strategies fixed sentence
+  --skip-similar`, then refresh. The setup banner on each page says the same.
+- **LLM status warning:** Configuration page probes Ollama for real — start
+  `ollama serve` + `ollama pull llama3.1`, or set OpenAI key in local `.env`.
 
 ## Repo hygiene
 `.env`, datasets, models and caches are git-ignored. Never commit secrets.

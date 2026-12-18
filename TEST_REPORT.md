@@ -27,3 +27,16 @@ Full requirements install, MiniLM 384-d live encode, SciSpacy extraction,
 dataset download counts, Neo4j ingestion/idempotency/vector search, LLM answers,
 manual-10 table, 200-question evaluation, Streamlit launch/pages/screenshots,
 GDS centrality on live graph.
+
+## Update — 18 Dec 2026 night (UX fixes after localhost video)
+```bash
+.venv/bin/python -m pytest -q        # 30 passed, 2 skipped
+.venv/bin/python -m compileall -q app.py src scripts tests   # COMPILE_OK
+```
+New coverage (tests/test_status.py, 10 tests): setup-status stages incl. the
+exact video case (6,000 abstracts, counts 0 → ingestion_pending + ingest
+command), page-guide completeness, Ollama unreachable/model-missing/present
+status, OpenAI status without key leakage, retrieval defaulting to all
+ingested strategies, no-chunk answer explaining ingestion.
+Live evidence (peher's machine, video): UI + Neo4j/APOC/GDS verified;
+ingestion/evaluation/LLM answers still pending there — not claimed here.

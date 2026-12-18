@@ -164,6 +164,27 @@ class GraphStore:
             edges.append({"source": r["article_id"], "target": r["chunk_id"], "type": "HAS_CHUNK"})
             edges.append({"source": r["chunk_id"], "target": "entity:" + r["entity"], "type": "MENTIONS"})
         return {"nodes": nodes, "edges": edges}
+    def sample_subgraph(self, limit: int = 60) -> dict:
+        """A small real slice of the graph (most-mentioned entities first),
+        so the Knowledge Graph page is not blank after ingestion."""
+        rows = self.run(
+            "MATCH (a:Article)-[:HAS_CHUNK]->(c:Chunk)-[:MENTIONS]->(e:Entity) "
+            "WITH a, c, e, count(*) AS w ORDER BY w DESC LIMIT $limit "
+            "RETURN a.article_id AS article_id, c.chunk_id AS chunk_id, "
+            "e.name AS entity, e.type AS entity_type", limit=limit)
+        nodes, edges, seen = [], [], set()
+        def add(nid, label, kind):
+            if nid not in seen:
+                seen.add(nid); nodes.append({"id": nid, "label": label, "kind": kind})
+        for r in rows:
+            add(r["article_id"], r["article_id"], "Article")
+            add(r["chunk_id"], r["chunk_id"], "Chunk")
+            add("entity:" + r["entity"], r["entity"], "Entity")
+            edges.append({"source": r["article_id"], "target": r["chunk_id"],
+                          "type": "HAS_CHUNK"})
+            edges.append({"source": r["chunk_id"], "target": "entity:" + r["entity"],
+                          "type": "MENTIONS"})
+        return {"nodes": nodes, "edges": edges}
     def search_entities(self, term: str, limit: int = 25) -> list[dict]:
         return self.run(
             "MATCH (e:Entity) WHERE toLower(e.name) CONTAINS toLower($term) "

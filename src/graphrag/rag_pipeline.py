@@ -50,7 +50,7 @@ class RAGPipeline:
         self.llm = llm or LLMClient(settings)
 
     def retrieve(self, query: str, top_k: int = 5, expand_graph: bool = True,
-                 strategy: str | None = "semantic") -> list[RetrievedChunk]:
+                 strategy: str | None = None) -> list[RetrievedChunk]:
         q = validate_query(query)
         if not (1 <= top_k <= 50):
             raise ValueError("top_k must be 1..50")
@@ -83,7 +83,11 @@ class RAGPipeline:
         q = validate_query(query)
         if not chunks:
             return {"answer": "Insufficient evidence: no relevant passages were retrieved "
-                              "for this question.", "sources": [], "grounded": False}
+                              "for this question. If Chunks/Entities are 0 on the "
+                              "Knowledge Graph page, ingestion has not run yet — run: "
+                              "python scripts/ingest_graph.py --strategies fixed "
+                              "sentence --skip-similar, then ask again.",
+                    "sources": [], "grounded": False}
         system, user = self.build_prompt(q, chunks)
         answer = self.llm.complete(system, user)  # may raise LLMUnavailable
         return {"answer": answer,
@@ -92,7 +96,7 @@ class RAGPipeline:
                 "grounded": True}
 
     def answer(self, query: str, top_k: int = 5, expand_graph: bool = True,
-               strategy: str | None = "semantic") -> dict:
+               strategy: str | None = None) -> dict:
         start = time.perf_counter()
         chunks = self.retrieve(query, top_k=top_k, expand_graph=expand_graph, strategy=strategy)
         retrieval_s = time.perf_counter() - start
@@ -113,7 +117,7 @@ def _pipeline() -> RAGPipeline:
     return _default
 
 def retrieve(query: str, top_k: int = 5, expand_graph: bool = True,
-             strategy: str | None = "semantic") -> list[RetrievedChunk]:
+             strategy: str | None = None) -> list[RetrievedChunk]:
     return _pipeline().retrieve(query, top_k=top_k, expand_graph=expand_graph, strategy=strategy)
 
 def generate(query: str, chunks: list[RetrievedChunk]) -> dict:

@@ -46,3 +46,21 @@ pinned requirements, docs, evaluation notebook scaffold.
 See README "Setup" + "Run the pipeline". Order: install → .env →
 docker compose up -d → check_environment → download_data → build_chunks →
 ingest_graph → run_evaluation --manual-10 → run_evaluation → streamlit run app.py
+
+## Update — 18 Dec 2026 night (peher's localhost, screen video)
+- Streamlit UI **verified live** at localhost:8501 on peher's machine: all 7
+  pages navigate, Research Library shows 6,000 real abstracts, Semantic
+  Chunking page + t-SNE plot work, Configuration shows Neo4j connected
+  (bolt://localhost:7687) with APOC+GDS plugins true.
+- **Ingestion had not run there yet**: Chunks/Entities/Relationships = 0,
+  Knowledge Graph empty, Research Assistant answered "insufficient evidence",
+  evaluation not run, LLM provider unset (Ollama selected, OpenAI not
+  configured). Root cause: missing pipeline step + unclear empty states.
+- Fixes pushed after the video: first-run setup banner with exact next
+  command on affected pages, plain-language page guide + "How to use",
+  honest Ollama reachability/model probe, retrieval now searches all
+  ingested strategies by default (fixed/sentence fast path works before
+  semantic ingestion), Knowledge Graph shows a real sample subgraph after
+  ingestion, driver connections closed properly. Tests: 30 passed, 2 skipped.
+- Still pending on peher's machine: ingestion run + counts, LLM choice/run,
+  manual-10, full evaluation, dataset-alternative decision.

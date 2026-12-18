@@ -11,6 +11,7 @@ import streamlit.components.v1 as components
 from graphrag.config import SETTINGS, Settings
 from graphrag.data import read_jsonl
 from graphrag.llm import LLMClient, LLMUnavailable
+from graphrag.status import PAGE_GUIDE, HOW_TO_USE, setup_status, INGEST_COMMAND
 
 st.set_page_config(page_title="GraphRAG — Research Intelligence", layout="wide",
                    initial_sidebar_state="expanded")
@@ -98,10 +99,46 @@ def pipeline():
     s = Settings(llm_provider=st.session_state.llm_provider)
     return RAGPipeline(s)
 
+@st.cache_data(ttl=10, show_spinner=False)
+def graph_stats():
+    """Neo4j counts, or None if unreachable. Short TTL so counts refresh
+    soon after ingestion finishes."""
+    g = graph_store()
+    try:
+        return g.stats()
+    except Exception:
+        return None
+    finally:
+        g.close()
+
+def page_header(page, title=None):
+    st.title(title or page)
+    st.markdown(f'<p class="muted">{PAGE_GUIDE[page]}</p>', unsafe_allow_html=True)
+
+def setup_banner():
+    """Plain-language first-run status: what is done, what is pending, and
+    the exact next command. Returns the status dict."""
+    status = setup_status(len(load_articles()), graph_stats())
+    if status["ready"]:
+        st.success(f"✅ {status['title']} — {status['message']}")
+    else:
+        st.warning(f"⏳ {status['title']}\n\n{status['message']}")
+        if status["next_command"]:
+            st.markdown("**Run this in your terminal (project folder), then refresh:**")
+            st.code(status["next_command"], language="bash")
+    return status
+
+def how_to_use():
+    with st.expander("🧭 How to use this app (start here)"):
+        for step, detail in HOW_TO_USE:
+            st.markdown(f"**{step}** — {detail}")
+        st.markdown("**Pages:** " + " · ".join(PAGES) +
+                    ". Each page explains itself at the top.")
+
 def show_graph(nodes, edges):
     if not nodes:
-        st.info("No graph data yet. Ingest data into Neo4j (scripts/ingest_graph.py) "
-                "or run a question first.")
+        st.info("No graph data to draw yet — this is expected before ingestion. "
+                f"Run: {INGEST_COMMAND}, then refresh.")
         return
     try:
         from graphrag.visualization import pyvis_html, NODE_COLORS
@@ -118,19 +155,16 @@ def evidence_cards(chunks):
 
 # ---------------- Page 1 ----------------
 def page_assistant():
-    st.title("Discover scientific insights.")
-    st.markdown('<p class="muted">Explore biomedical literature through graph-enhanced AI.</p>',
-                unsafe_allow_html=True)
+    page_header("Research Assistant", "Discover scientific insights.")
+    how_to_use()
+    status = setup_banner()
     articles = load_articles()
-    try:
-        stats = graph_store().stats()
-        entities = stats["entities"]
-    except Exception:
-        entities = "—"
-    c1, c2, c3 = st.columns(3)
-    with c1: metric_card("Abstracts", len(articles) if articles else "Not downloaded")
-    with c2: metric_card("Entities in graph", entities)
-    with c3: metric_card("Embedding dimension", SETTINGS.embedding_dim)
+    stats = graph_stats() or {}
+    c1, c2, c3, c4 = st.columns(4)
+    with c1: metric_card("Abstracts", f"{len(articles):,}" if articles else "Not downloaded")
+    with c2: metric_card("Chunks in graph", stats.get("chunks", "—"))
+    with c3: metric_card("Entities in graph", stats.get("entities", "—"))
+    with c4: metric_card("Relationships", stats.get("relationships", "—"))
     suggestions = ["Does metformin improve outcomes in type 2 diabetes?",
                    "What biomarkers predict Alzheimer's disease progression?",
                    "How does vitamin D affect immune function?"]
@@ -145,6 +179,10 @@ def page_assistant():
     if st.button("Analyze Question", type="primary"):
         if not question.strip():
             st.error("Please enter a question first.")
+        elif not status["ready"]:
+            st.warning("Answers need ingested chunks first — see the setup "
+                       "status above for the exact command, then ask again. "
+                       "(Asking now would only return 'insufficient evidence'.)")
         else:
             try:
                 with st.spinner("Embedding question → vector search → graph expansion → generating…"):
@@ -189,7 +227,11 @@ def page_assistant():
         with right:
             st.markdown("### Retrieved knowledge graph")
             try:
-                sub = graph_store().subgraph([c["chunk_id"] for c in result["chunks"]])
+                g = graph_store()
+                try:
+                    sub = g.subgraph([c["chunk_id"] for c in result["chunks"]])
+                finally:
+                    g.close()
                 show_graph(sub["nodes"], sub["edges"])
             except Exception as e:
                 st.info(f"Graph preview unavailable: {e}")
@@ -202,7 +244,8 @@ def page_assistant():
 
 # ---------------- Page 2 ----------------
 def page_graph():
-    st.title("Knowledge Graph")
+    page_header("Knowledge Graph")
+    setup_banner()
     term = st.text_input("Entity search", placeholder="e.g. diabetes")
     kinds = st.multiselect("Node filters", ["Article", "Chunk", "Entity"],
                            default=["Article", "Chunk", "Entity"])
@@ -224,21 +267,34 @@ def page_graph():
             else:
                 st.info("No entities match that search.")
         result = st.session_state.last_result
-        if result:
+        if stats["chunks"] == 0:
+            st.info("The graph is empty because ingestion has not run yet — "
+                    "the counts above will fill in after ingestion. "
+                    f"Run: {INGEST_COMMAND}, then refresh this page.")
+        elif result:
+            st.markdown("### Graph retrieved for your last question")
             sub = g.subgraph([c["chunk_id"] for c in result["chunks"]])
             nodes = [n for n in sub["nodes"] if n["kind"] in kinds]
             ids = {n["id"] for n in nodes}
             edges = [e for e in sub["edges"] if e["source"] in ids and e["target"] in ids]
             show_graph(nodes, edges)
         else:
-            st.info("Run a question in Research Assistant to load a retrieved subgraph, "
-                    "or search entities above.")
+            st.markdown("### Sample of your knowledge graph")
+            st.caption("A real slice of the ingested graph. Ask a question in "
+                       "Research Assistant to see the subgraph for that question, "
+                       "or search an entity above.")
+            sub = g.sample_subgraph()
+            nodes = [n for n in sub["nodes"] if n["kind"] in kinds]
+            ids = {n["id"] for n in nodes}
+            edges = [e for e in sub["edges"] if e["source"] in ids and e["target"] in ids]
+            show_graph(nodes, edges)
+        g.close()
     except Exception as e:
         st.error(f"Neo4j unavailable: {e}. Start it with docker compose up -d (see README).")
 
 # ---------------- Page 3 ----------------
 def page_library():
-    st.title("Research Library")
+    page_header("Research Library")
     articles = load_articles()
     if not articles:
         st.info("No abstracts downloaded yet. Run: python scripts/download_data.py")
@@ -250,7 +306,12 @@ def page_library():
     pages = max(1, (len(filtered) + per_page - 1) // per_page)
     st.session_state.library_page = min(st.session_state.library_page, pages - 1)
     p = st.session_state.library_page
-    st.caption(f"{len(filtered)} articles · page {p + 1} of {pages}")
+    st.caption(f"{len(filtered):,} articles · page {p + 1} of {pages}")
+    stats = graph_stats()
+    if stats is not None and stats.get("chunks", 0) == 0:
+        st.info("Papers are downloaded ✅ — entities per paper will appear after "
+                f"graph ingestion. Run: {INGEST_COMMAND}")
+    graph = graph_store() if stats is not None else None
     for a in filtered[p * per_page:(p + 1) * per_page]:
         with st.expander(f"{a['article_id']} · {a.get('title') or 'Untitled (source has no title)'}"):
             st.write(a["abstract"])
@@ -259,15 +320,18 @@ def page_library():
                 st.markdown("**Semantic chunks**")
                 for c in chunks:
                     st.markdown(f"- `{c['chunk_id']}`: {c['text'][:200]}…")
-            try:
-                ents = graph_store().run(
-                    "MATCH (a:Article {article_id:$id})-[:HAS_CHUNK]->(:Chunk)"
-                    "-[:MENTIONS]->(e:Entity) RETURN DISTINCT e.name AS name LIMIT 30",
-                    id=a["article_id"])
-                if ents:
-                    st.markdown("**Entities:** " + ", ".join(e["name"] for e in ents))
-            except Exception:
-                st.caption("Entities unavailable (Neo4j not connected).")
+            if graph is not None:
+                try:
+                    ents = graph.run(
+                        "MATCH (a:Article {article_id:$id})-[:HAS_CHUNK]->(:Chunk)"
+                        "-[:MENTIONS]->(e:Entity) RETURN DISTINCT e.name AS name LIMIT 30",
+                        id=a["article_id"])
+                    if ents:
+                        st.markdown("**Entities:** " + ", ".join(e["name"] for e in ents))
+                except Exception:
+                    st.caption("Entities unavailable (Neo4j not connected).")
+    if graph is not None:
+        graph.close()
     c1, c2 = st.columns(2)
     if c1.button("← Previous", disabled=p == 0):
         st.session_state.library_page -= 1; st.rerun()
@@ -276,7 +340,7 @@ def page_library():
 
 # ---------------- Page 4 ----------------
 def page_chunking():
-    st.title("Semantic Chunking")
+    page_header("Semantic Chunking")
     articles = load_articles()
     if not articles:
         st.info("No abstracts yet. Run scripts/download_data.py then scripts/build_chunks.py")
@@ -312,10 +376,13 @@ def page_chunking():
 
 # ---------------- Page 5 ----------------
 def page_evaluation():
-    st.title("Model Evaluation")
+    page_header("Model Evaluation")
     agg, per_q = load_evaluation()
     if not agg:
-        st.info("Not evaluated yet. Run: python scripts/run_evaluation.py")
+        setup_banner()
+        st.info("Not evaluated yet — scores appear only after evaluation really "
+                "runs (needs ingestion first). Start with the 10-question check: "
+                "python scripts/run_evaluation.py --manual-10")
         for label in ["Recall@5", "Recall@10", "MRR", "ROUGE-L", "BERTScore"]:
             metric_card(label, "Not evaluated")
         return
@@ -342,7 +409,8 @@ def page_evaluation():
 
 # ---------------- Page 6 ----------------
 def page_comparison():
-    st.title("RAG Comparison")
+    page_header("RAG Comparison")
+    status = setup_banner()
     agg, _ = load_evaluation()
     if agg and "semantic_vector" in agg and "semantic_graph" in agg:
         rows = []
@@ -365,6 +433,9 @@ def page_comparison():
                 "scripts/run_evaluation.py. You can still compare answers live below.")
     question = st.text_input("Same-question comparison", key="compare_q")
     if st.button("Compare answers", type="primary") and question.strip():
+        if not status["ready"]:
+            st.warning("Comparison needs ingested chunks first — see the setup status above.")
+            return
         try:
             with st.spinner("Running both pipelines…"):
                 pipe = pipeline()
@@ -386,7 +457,8 @@ def page_comparison():
 
 # ---------------- Page 7 ----------------
 def page_configuration():
-    st.title("Configuration")
+    page_header("Configuration")
+    setup_banner()
     card(f"<h3>Embedding model</h3><p>{SETTINGS.embedding_model} · "
          f"{SETTINGS.embedding_dim} dimensions</p>")
     st.session_state.llm_provider = st.selectbox(
@@ -398,12 +470,20 @@ def page_configuration():
     st.session_state.rerank = st.toggle("Graph re-ranking (GDS)", st.session_state.rerank)
     try:
         g = graph_store()
-        st.success(f"Database connected: {g.ping()} · plugins {g.plugin_status()}")
+        try:
+            ping, plugins, counts = g.ping(), g.plugin_status(), g.stats()
+        finally:
+            g.close()
+        st.success(f"Database connected: {ping['uri']} · APOC: {plugins['apoc']} · "
+                   f"GDS: {plugins['gds']} · Articles: {counts['articles']:,} · "
+                   f"Chunks: {counts['chunks']:,} · Entities: {counts['entities']:,} · "
+                   f"Relationships: {counts['relationships']:,}")
     except Exception as e:
-        st.error(f"Database not connected: {e}")
+        st.error(f"Database not connected: {e}. Start it with: docker compose up -d")
     llm_status = LLMClient(Settings(llm_provider=st.session_state.llm_provider)).status()
     (st.success if llm_status["configured"] else st.warning)(
-        f"LLM status: {llm_status} (secrets are never displayed)")
+        f"LLM ({llm_status['provider']} · {llm_status['model']}): "
+        f"{llm_status['guidance']} (secrets are never displayed)")
     if st.button("Reset to defaults"):
         for k in ["top_k", "expand_graph", "decompose", "rerank", "llm_provider"]:
             st.session_state.pop(k, None)

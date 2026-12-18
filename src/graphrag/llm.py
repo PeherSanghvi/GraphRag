@@ -10,13 +10,52 @@ class LLMUnavailable(RuntimeError):
 class LLMClient:
     def __init__(self, settings: Settings = SETTINGS):
         self.settings = settings
-    def status(self) -> dict:
+    def status(self, probe: bool = True, timeout: float = 2.0) -> dict:
+        """Honest LLM status. For Ollama, actually probe the local server
+        (a configured URL alone does not mean Ollama is running)."""
         s = self.settings
         if s.llm_provider == "openai":
+            configured = bool(s.openai_api_key)
             return {"provider": "openai", "model": s.openai_model,
-                    "configured": bool(s.openai_api_key)}
-        return {"provider": "ollama", "model": s.ollama_model,
-                "configured": bool(s.ollama_base_url), "base_url": s.ollama_base_url}
+                    "configured": configured, "reachable": None,
+                    "guidance": ("OpenAI key is set in .env (value never shown)."
+                                 if configured else
+                                 "OpenAI is selected but no API key is set. Add "
+                                 "OPENAI_API_KEY to your local .env file only — "
+                                 "never paste it in chat and never commit .env. "
+                                 "Or switch the provider to Ollama.")}
+        status = {"provider": "ollama", "model": s.ollama_model,
+                  "configured": bool(s.ollama_base_url),
+                  "base_url": s.ollama_base_url, "reachable": None,
+                  "model_present": None}
+        if probe and s.ollama_base_url:
+            try:
+                req = urllib.request.Request(
+                    s.ollama_base_url.rstrip("/") + "/api/tags")
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    data = json.loads(r.read().decode())
+                names = [m.get("name", "") for m in data.get("models", [])]
+                status["reachable"] = True
+                status["model_present"] = any(
+                    n == s.ollama_model or n.startswith(s.ollama_model + ":")
+                    for n in names)
+            except Exception:
+                status["reachable"] = False
+        if status["reachable"] and status["model_present"]:
+            status["guidance"] = f"Ollama is running and model {s.ollama_model} is available."
+        elif status["reachable"]:
+            status["guidance"] = (f"Ollama is running but model {s.ollama_model} "
+                                  f"is not downloaded yet. Run: ollama pull {s.ollama_model}")
+        elif status["reachable"] is False:
+            status["guidance"] = (f"Ollama is selected but not reachable at "
+                                  f"{s.ollama_base_url}. Start it with: ollama serve, "
+                                  f"then: ollama pull {s.ollama_model}. Or switch to "
+                                  "OpenAI and set the key in your local .env.")
+        else:
+            status["guidance"] = "Ollama reachability was not checked."
+        status["configured"] = bool(status["configured"] and status["reachable"]
+                                    and status["model_present"]) if probe else status["configured"]
+        return status
     def complete(self, system: str, user: str, timeout: int = 120) -> str:
         s = self.settings
         if s.llm_provider == "openai":
