@@ -1,0 +1,26 @@
+# Pinned for Python 3.11/3.12. Install in a venv: python -m venv .venv
+# NOTE SciSpacy: scispacy 0.6.2 needs spacy>=3.7,<3.9 and numpy<2; its nmslib
+# dependency is problematic on Python 3.12 (upstream matrix: use mamba nmslib or
+# nmslib-metabrainz). Model is separate: pip install https://s3-us-west-2.amazonaws.com/ai2-s2-scispacy/releases/v0.5.4/en_core_sci_sm-0.5.4.tar.gz
+streamlit==1.41.1
+neo4j==5.27.0
+sentence-transformers==3.3.1
+torch==2.5.1
+transformers==4.47.1
+scispacy==0.6.2
+spacy==3.8.2
+datasets==3.2.0
+huggingface-hub==0.27.0
+scikit-learn==1.6.0
+hdbscan==0.8.40
+numpy==1.26.4
+pandas==2.2.3
+matplotlib==3.10.0
+plotly==5.24.1
+pyvis==0.3.2
+networkx==3.4.2
+umap-learn==0.5.7
+rouge-score==0.1.2
+bert-score==0.3.13
+openai==1.58.1
+python-dotenv==1.0.1
