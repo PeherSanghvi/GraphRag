@@ -97,6 +97,9 @@ section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {padding-top:1
    ragged right edge, every inactive button a different width), so the
    containers themselves must be forced to full sidebar width too. */
 section[data-testid="stSidebar"] [data-testid="stElementContainer"]:has(.stButton),
+section[data-testid="stSidebar"] [data-testid="stElementContainer"],
+section[data-testid="stSidebar"] .element-container,
+section[data-testid="stSidebar"] [data-testid="stVerticalBlock"],
 section[data-testid="stSidebar"] .stButton {
   width:100% !important; max-width:100% !important; display:block !important;
   box-sizing:border-box !important;}
@@ -105,7 +108,7 @@ section[data-testid="stSidebar"] .stButton>button,
 section[data-testid="stSidebar"] button[data-testid^="stBaseButton-"] {
   width:100% !important; max-width:100% !important; display:flex !important;
   box-sizing:border-box !important; justify-content:flex-start !important;
-  align-items:center !important; min-height:2.55rem; height:2.55rem;
+  align-items:center !important; min-height:2.55rem; height:2.55rem; max-height:2.55rem;
   padding:.45rem .8rem !important; font-size:.95rem; font-weight:600;
   white-space:nowrap; transition:background .15s ease,
   border-color .15s ease, transform .15s ease;}
@@ -370,16 +373,12 @@ def page_header(page, title=None):
 def setup_banner():
     status = setup_status(len(load_articles()), graph_stats())
     if status["ready"]:
-        st.success(f"✅ {status['title']} — {status['message']}")
+        st.caption(f"✅ {status['title']}")
     else:
         st.warning(f"⏳ {status['title']}\n\n{status['message']}")
         if status["next_command"]:
             st.markdown("**Run this in your terminal (project folder), then refresh:**")
             st.code(status["next_command"], language="bash")
-    if st.button("↻ Refresh status", key="refresh_status",
-                 help="Re-check Neo4j counts now (otherwise cached ~10s)."):
-        graph_stats.clear()
-        st.rerun()
     return status
 
 
@@ -422,7 +421,7 @@ def sidebar():
                     unsafe_allow_html=True)
 
 
-def show_graph(nodes, edges, max_nodes=120, search=""):
+def show_graph(nodes, edges, max_nodes=120, search="", key_prefix="graph"):
     """PyVis graph with legend/counts; honest empty/error states."""
     from graphrag.visualization import legend_items, prepare_graph
     graph = prepare_graph(nodes, edges, search=search, max_nodes=max_nodes)
@@ -435,18 +434,18 @@ def show_graph(nodes, edges, max_nodes=120, search=""):
         f'{esc(item["kind"])} ({item["count"]})</span>'
         for item in legend_items(graph["nodes"]))
     st.markdown(chips, unsafe_allow_html=True)
-    rel_types = sorted({e["type"] for e in graph["edges"] if e["type"]})
     st.caption(f"Showing {len(graph['nodes'])} nodes / {len(graph['edges'])} "
-               f"relationships"
-               + (f" (bounded from {graph['total_nodes']} nodes)" 
-                  if graph["truncated"] else "")
-               + (f" · relationship types: {', '.join(rel_types)}"
-                  if rel_types else "")
-               + " · scroll to zoom, drag to pan, hover a node for details.")
+               "connections · scroll to zoom, drag to pan, hover for details.")
+    show_labels = st.toggle("Show relationship labels", value=False,
+                            key=f"{key_prefix}_edge_labels",
+                            help="Off by default: labels like MENTIONS on "
+                                 "every line clutter the graph. Hover a "
+                                 "line to see its type instead.")
     try:
         from graphrag.visualization import pyvis_html
         components.html(pyvis_html(graph["nodes"], graph["edges"],
-                                   max_nodes=max_nodes), height=580)
+                                   max_nodes=max_nodes,
+                                   show_edge_labels=show_labels), height=580)
     except ImportError as exc:
         st.error(f"PyVis unavailable: {exc}. Install requirements.txt, then refresh.")
     return graph
@@ -461,21 +460,18 @@ def evidence_cards(chunks, key_prefix="ev", nested=False):
         st.info("No evidence chunks were retrieved for this question.")
         return
     for i, chunk in enumerate(chunks):
-        label = (f"{key_prefix} {i + 1}. {evidence_origin(chunk)} · "
-                 f"combined {fmt_score(chunk.get('combined_score'), 3)} · "
-                 f"vector {fmt_score(chunk.get('score'), 3)} · "
-                 f"{chunk.get('chunk_id', 'unknown chunk')}")
+        label = (f"Source {i + 1} · {evidence_origin(chunk)} · "
+                 f"score {fmt_score(chunk.get('combined_score'), 3)}")
         # Both branches render identical content; only the wrapper differs.
         wrapper = (st.container(border=True) if nested
                    else st.expander(label))
         with wrapper:
             if nested:
                 st.markdown(f"**{esc(label)}**")
-            st.caption(f"Article `{chunk.get('article_id', 'unknown')}` · "
-                       f"strategy `{chunk.get('strategy') or 'not recorded'}` · "
-                       f"source {chunk.get('source') or 'vector'} · "
-                       f"graph distance {chunk.get('graph_distance', 0)} · "
-                       f"shared entities {chunk.get('shared_entities', 0)}"
+            st.caption(f"{chunk.get('strategy') or 'chunk'} chunk · "
+                       f"found via {chunk.get('source') or 'vector search'}"
+                       + (f" · {chunk.get('shared_entities', 0)} shared entities"
+                          if chunk.get("shared_entities") else "")
                        + (f" ({', '.join(chunk['shared_entity_names'])})"
                           if chunk.get("shared_entity_names") else "")
                        + (f" · centrality {fmt_score(chunk['centrality_score'], 3)}"
@@ -569,11 +565,9 @@ def answer_block(result, heading="Answer"):
                           else f"not applied ({rerank.get('reason') or 'unavailable'})"))
     sources = result.get("sources") or []
     if sources:
-        st.markdown("**Source references**")
-        for source in sources:
-            line = (f"- `{source.get('chunk_id')}` "
-                    f"(article `{source.get('article_id')}`, "
-                    f"score {fmt_score(source.get('score'), 3)})")
+        st.markdown("**Sources**")
+        for i, source in enumerate(sources, 1):
+            line = f"- Source {i} · score {fmt_score(source.get('score'), 3)}"
             if source.get("pubmed_url"):  # only backend-verified PMIDs
                 line += f" · [PubMed]({source['pubmed_url']})"
             st.markdown(line)
@@ -582,15 +576,7 @@ def answer_block(result, heading="Answer"):
 # ---------------- Page 1: Research Assistant ----------------
 def page_assistant():
     page_header("Research Assistant", "Discover scientific insights.")
-    how_to_use()
     status = setup_banner()
-    articles, stats = load_articles(), graph_stats() or {}
-    metric_row([
-        ("Abstracts", fmt_count(len(articles)) if articles else "Not downloaded"),
-        ("Chunks in graph", fmt_count(stats.get("chunks"))),
-        ("Entities in graph", fmt_count(stats.get("entities"))),
-        ("Relationships", fmt_count(stats.get("relationships"))),
-    ])
     suggestions = ["Does metformin improve outcomes in type 2 diabetes?",
                    "What biomarkers predict Alzheimer's disease progression?",
                    "How does vitamin D affect immune function?"]
@@ -664,7 +650,7 @@ def page_assistant():
                 if error:
                     st.info(f"Graph preview unavailable: {error}")
                 else:
-                    show_graph(sub["nodes"], sub["edges"], max_nodes=80)
+                    show_graph(sub["nodes"], sub["edges"], max_nodes=80, key_prefix="assistant_graph")
             else:
                 st.info("No retrieved chunks, so there is no graph preview.")
             st.button("Explore Knowledge Graph", key="goto_graph",
@@ -691,13 +677,9 @@ def page_graph():
     stats = graph_stats()
     if stats is None:
         st.error("Neo4j is not reachable, so the graph cannot be drawn. "
-                 "Start it with `docker compose up -d`, then use "
-                 "“Refresh status” above. See Configuration for details.")
+                 "Start it with `docker compose up -d`, then refresh. "
+                 "See Configuration for details.")
         return
-    metric_row([("Articles", fmt_count(stats.get("articles"))),
-                ("Chunks", fmt_count(stats.get("chunks"))),
-                ("Entities", fmt_count(stats.get("entities"))),
-                ("Relationships", fmt_count(stats.get("relationships")))])
     with st.form("entity_search"):
         term = st.text_input("Entity search", key="entity_term",
                              placeholder="e.g. diabetes",
@@ -758,7 +740,8 @@ def page_graph():
         return
     nodes = [n for n in sub["nodes"] if n["kind"] in kinds]
     graph = show_graph(nodes, sub["edges"], max_nodes=max_nodes,
-                       search=term.strip() if only_matching else "")
+                       search=term.strip() if only_matching else "",
+                       key_prefix="kg")
     if graph["nodes"]:
         from graphrag.visualization import node_degrees
         degrees = node_degrees(graph["nodes"], graph["edges"])
@@ -772,7 +755,7 @@ def page_graph():
             for e in graph["edges"] if chosen in (e["source"], e["target"])
             and (e["target"] if e["source"] == chosen else e["source"]) in labels})
         with st.container(border=True):
-            st.markdown(f"**{node['kind']}** · `{node['id']}`")
+            st.markdown(f"**{node['kind']}**")
             st.write(node["label"])
             st.caption(f"{degrees.get(chosen, 0)} connection(s) in the "
                        "displayed subgraph")
@@ -815,20 +798,17 @@ def page_library():
         meta = article_metadata(article)
         counts = {s: len(index.get(article["article_id"], {}).get(s, []))
                   for s in STRATEGIES}
+        heading = (meta["title"] if not meta["title"].startswith("Title not")
+                   else truncate(article.get("abstract"), 90))
         with st.container(border=True):
-            st.markdown(f"**{meta['title']}**")
-            st.caption(f"`{article['article_id']}` · {meta['pub_date']} · "
-                       f"source: {meta['source']} · chunks: "
+            st.markdown(f"**{heading}**")
+            st.caption("Chunks: "
                        + ", ".join(f"{s} {counts[s]}" for s in STRATEGIES))
             st.write(truncate(article.get("abstract"), 320))
             with st.expander("Full abstract and metadata"):
                 st.write(article.get("abstract") or "(abstract missing)")
-                st.caption(f"Sections: {meta['sections']}")
                 if meta["pubmed_url"]:
                     st.markdown(f"[View on PubMed]({meta['pubmed_url']})")
-                else:
-                    st.caption("No PubMed ID in the source dataset, so no "
-                               "PubMed link is shown (links are never guessed).")
     st.markdown("### Inspect one article")
     chosen_id = st.selectbox(
         "Article on this page", [a["article_id"] for a in page_items],
@@ -838,11 +818,10 @@ def page_library():
     chunks = index.get(chosen_id, {}).get(strategy, [])
     if chunks:
         summary = chunk_summary(chunks)
-        metric_row([("Chunks", fmt_count(summary["chunk_count"])),
-                    ("Total tokens", fmt_count(summary["total_tokens"])),
-                    ("Avg tokens", summary["avg_tokens"])])
-        for chunk in chunks:
-            with st.expander(f"{chunk.get('chunk_id')} · "
+        st.caption(f"{summary['chunk_count']} chunks · avg "
+                   f"{summary['avg_tokens']} tokens")
+        for i, chunk in enumerate(chunks, 1):
+            with st.expander(f"Chunk {i} · "
                              f"{len(str(chunk.get('text') or '').split())} tokens"):
                 st.write(chunk.get("text") or "(chunk text missing)")
     else:
@@ -897,11 +876,9 @@ def _chunks_for_article(article, strategy):
 
 def _render_chunks(chunks, strategy):
     summary = chunk_summary(chunks)
-    metric_row([("Chunks", fmt_count(summary["chunk_count"])),
-                ("Total tokens", fmt_count(summary["total_tokens"])),
-                ("Avg tokens", summary["avg_tokens"]),
-                ("Min / max tokens",
-                 f"{summary['min_tokens']} / {summary['max_tokens']}")])
+    st.caption(f"{summary['chunk_count']} chunks · avg {summary['avg_tokens']} "
+               f"tokens · min {summary['min_tokens']} / max "
+               f"{summary['max_tokens']}")
     colors = ["#E6F4F2", "#EAF0FA", "#FFF4E0", "#F3EAFB", "#EAF7EA"]
     for i, chunk in enumerate(chunks):
         text = chunk.get("text") or ""
@@ -913,7 +890,7 @@ def _render_chunks(chunks, strategy):
         card_html(
             f'<div style="background:{colors[i % len(colors)]};'
             f'border-radius:10px;padding:.6rem .8rem">'
-            f"<b>Chunk {i + 1} · {esc(chunk.get('chunk_id'))}</b> "
+            f"<b>Chunk {i + 1}</b> "
             f"<span class='muted'>({len(text.split())} tokens"
             f"{' · ' + esc(', '.join(extra)) if extra else ''})</span>"
             f"<p>{esc(text)}</p></div>")
@@ -984,9 +961,9 @@ def page_chunking():
                 summary = chunk_summary(side_chunks)
                 st.caption(f"{summary['chunk_count']} chunk(s) · avg "
                            f"{summary['avg_tokens']} tokens · {side_source}")
-                for chunk in side_chunks:
+                for i, chunk in enumerate(side_chunks, 1):
                     with st.expander(
-                            f"{chunk.get('chunk_id')} · "
+                            f"Chunk {i} · "
                             f"{len(str(chunk.get('text') or '').split())} tokens"):
                         st.write(chunk.get("text") or "")
             else:
@@ -1059,8 +1036,8 @@ def page_chunking():
                                          cached_plot["labels"])
                    if str(label) == chosen]
         st.caption(f"{len(members)} sampled chunk(s) in cluster {chosen}")
-        for chunk in members[:10]:
-            with st.expander(str(chunk.get("chunk_id"))):
+        for i, chunk in enumerate(members[:10], 1):
+            with st.expander(f"Chunk {i}"):
                 st.write(chunk.get("text") or "")
 
 
@@ -1076,13 +1053,9 @@ def page_evaluation():
     if error:
         st.error(error)
     if not configs:
-        setup_banner()
-        st.info("Not evaluated yet — scores appear only after evaluation "
-                "really runs (needs ingestion first). Start with the "
-                f"10-question check: {EVALUATION_COMMAND}")
-        metric_row([(label, NOT_EVALUATED) for label, _ in
-                    [("Recall@5", ""), ("Recall@10", ""), ("MRR", ""),
-                     ("ROUGE-L", ""), ("BERTScore", "")]])
+        st.info("Not evaluated yet — scores (Recall@5/10, MRR, ROUGE-L, "
+                "BERTScore) appear here only after evaluation really runs. "
+                f"Start with: {EVALUATION_COMMAND}")
         return
     status_rows = eval_row_status(per_q)
     st.caption(
@@ -1259,11 +1232,8 @@ def page_comparison():
         trad_ids = {c["chunk_id"] for c in trad.get("chunks") or []}
         graph_only = [c for c in graph.get("chunks") or []
                       if c["chunk_id"] not in trad_ids]
-        st.markdown(f"**Graph expansion impact:** {len(graph_only)} chunk(s) "
-                    "appear only in the GraphRAG result"
-                    + (": " + ", ".join(f"`{c['chunk_id']}`"
-                                         for c in graph_only)
-                       if graph_only else "."))
+        st.markdown(f"**Graph expansion impact:** {len(graph_only)} source(s) "
+                    "appear only in the GraphRAG result.")
         if graph_only:
             evidence_cards(graph_only, "graph_only")
 
@@ -1278,11 +1248,9 @@ def _reset_defaults():
 
 def page_configuration():
     page_header("Configuration")
-    setup_banner()
-    st.caption("Settings here apply to this browser session only; your "
-               ".env file is never changed and secrets are never displayed.")
-    card_html(f"<h3>Embedding model</h3><p>{esc(SETTINGS.embedding_model)} · "
-              f"{SETTINGS.embedding_dim} dimensions</p>")
+    st.caption(f"Embedding model: {SETTINGS.embedding_model} · "
+               f"{SETTINGS.embedding_dim} dimensions. Settings apply to "
+               "this session only; secrets are never displayed.")
     st.selectbox("LLM provider", ["ollama", "openai"], key="llm_provider",
                  help="Ollama runs locally; OpenAI needs a key in your "
                       "local .env (never shown here).")
@@ -1318,11 +1286,6 @@ def page_configuration():
     (st.success if status.get("configured") else st.warning)(
         f"LLM ({status.get('provider')} · {status.get('model')}): "
         f"{status.get('guidance')} (secrets are never displayed)")
-    public = current_settings().public_dict()
-    st.markdown("### Effective settings (secrets excluded)")
-    st.dataframe([{"setting": key, "value": str(value)}
-                  for key, value in public.items()],
-                 use_container_width=True, hide_index=True)
     st.button("Reset to defaults", key="reset_defaults",
               on_click=_reset_defaults)
 

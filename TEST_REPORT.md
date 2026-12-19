@@ -54,7 +54,7 @@ QA_AUDIT_CHECKLIST.md and reports/final-audit/final-test-report.md.
 
 ## Update — 19 Dec 2026 (corpus repair)
 ```bash
-.venv/bin/python -m pytest -q        # 160 passed, 6 skipped, 0 failed
+.venv/bin/python -m pytest -q        # 162 passed, 6 skipped, 0 failed
 ```
 New: test_repair_corpus.py (12) — mixed-source dry-run/apply/idempotent/
 refusals, validation root-cause message, stale-chunk detection, graph-reset

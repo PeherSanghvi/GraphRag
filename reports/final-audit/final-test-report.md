@@ -15,7 +15,7 @@ After peher approved the 5,000-corpus rebuild: **153 passed, 6 skipped,
 repair/rebuild/evaluation on her machine NOT_VERIFIED.
 
 ## Semantic-chunker + sidebar follow-up (19 Dec 2026)
-**160 passed, 6 skipped, 0 failed**, compile-all OK. New tests: semantic
+**162 passed, 6 skipped, 0 failed**, compile-all OK. New tests: semantic
 1-sentence 345-token split, 2-sentence over-limit split, short-abstract
 single chunk, corpus/graph mismatch status, sidebar CSS. Live rebuild
 resume/evaluation on her machine NOT_VERIFIED.

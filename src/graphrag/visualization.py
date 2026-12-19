@@ -162,9 +162,11 @@ def save_cluster_plot(embeddings, labels, path: Path, method: str = "tsne") -> P
 
 
 def pyvis_html(nodes: list[dict], edges: list[dict], height: str = "560px",
-               max_nodes: int = 120) -> str:
-    """Interactive graph: distinct colour/shape per kind, relationship
-    labels, zoom/pan + navigation buttons, bounded/deduped input."""
+               max_nodes: int = 120, show_edge_labels: bool = False) -> str:
+    """Interactive graph: distinct colour/shape per kind, zoom/pan +
+    navigation buttons, bounded/deduped input. Relationship labels are
+    hidden by default (MENTIONS/HAS_CHUNK on every edge is clutter);
+    hover an edge to see its type, or pass show_edge_labels=True."""
     from pyvis.network import Network
     graph = prepare_graph(nodes, edges, max_nodes=max_nodes)
     net = Network(height=height, width="100%", directed=True,
@@ -178,12 +180,13 @@ def pyvis_html(nodes: list[dict], edges: list[dict], height: str = "560px",
             n["id"], label=label,
             color=NODE_COLORS.get(kind, PALETTE["secondary_text"]),
             shape=NODE_SHAPES.get(kind, "dot"),
-            size=NODE_SIZES.get(kind, 14) + min(10, degrees.get(n["id"], 0)),
+            size=NODE_SIZES.get(kind, 14),  # uniform size within each kind
             title=_html.escape(f"{kind}: {n['label']} "
                                f"({degrees.get(n['id'], 0)} connections)"))
     for e in graph["edges"]:
         net.add_edge(e["source"], e["target"], title=_html.escape(e["type"]),
-                     label=e["type"], arrows="to",
+                     label=e["type"] if show_edge_labels else "", arrows="to",
+                     width=1,
                      color={"color": PALETTE["secondary_text"],
                             "highlight": PALETTE["accent"]})
     net.set_options(_json.dumps({
@@ -191,8 +194,8 @@ def pyvis_html(nodes: list[dict], edges: list[dict], height: str = "560px",
                         "navigationButtons": True, "keyboard": True,
                         "hover": True, "tooltipDelay": 120},
         "physics": {"enabled": True, "solver": "barnesHut",
-                    "barnesHut": {"gravitationalConstant": -6000,
-                                  "springLength": 130},
+                    "barnesHut": {"gravitationalConstant": -9000,
+                                  "springLength": 170, "avoidOverlap": 0.6},
                     "stabilization": {"iterations": 150}},
         "edges": {"font": {"size": 10, "color": PALETTE["secondary_text"],
                            "strokeWidth": 0},

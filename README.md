@@ -16,7 +16,7 @@ Built from the project PDF (5 phases) and the master prompt (10 stages, 7-page U
 > over-limit bug (<=2-sentence shortcut, max 345 tokens) — fixed
 > code-side with regression tests, resume pending on her machine. Audit also fixed chunking, entity
 > filtering, graph integrity/idempotency, retrieval scoring, honest
-> resumable evaluation, and all 7 UI pages. Tests: **160 passed, 6 skipped**.
+> resumable evaluation, and all 7 UI pages. Tests: **162 passed, 6 skipped**.
 > Evaluation has NOT run yet — no metrics are claimed. See
 > [QA_AUDIT_CHECKLIST.md](QA_AUDIT_CHECKLIST.md),
 > [reports/final-audit/](reports/final-audit/remaining-limitations.md) and

@@ -29,7 +29,7 @@ Live screenshot: session-history expander contained evidence-card expanders
 (StreamlitAPIException). Fixed via `evidence_cards(..., nested=True)`
 bordered-card mode; AST regression test audits all of app.py for nested
 expanders. Sidebar gained brand block, group labels, left-aligned nav,
-hover/active-indicator states within the palette. Tests: 160 passed,
+hover/active-indicator states within the palette. Tests: 162 passed,
 6 skipped. Visual verification pending peher's Streamlit restart — a
 running old process keeps serving old code; graph/data unchanged, no
 re-ingestion or evaluation needed for this fix.

@@ -308,3 +308,27 @@ def test_sidebar_polish_classes_and_states():
     assert "height:2.55rem" in app.CSS  # consistent nav height
     source = (ROOT / "app.py").read_text()
     assert "sidebar-brand" in source.split("def sidebar")[1].split("def ")[0]
+
+
+def test_graph_edge_labels_hidden_by_default():
+    """19 Dec video: MENTIONS/HAS_CHUNK on every edge cluttered the graph."""
+    import inspect
+    from graphrag.visualization import pyvis_html
+    assert inspect.signature(pyvis_html).parameters[
+        "show_edge_labels"].default is False
+    source = (ROOT / "app.py").read_text()
+    assert '"Show relationship labels", value=False' in source
+    assert "show_edge_labels=show_labels" in source
+    # Uniform node size within kind: no degree-based size bonus.
+    viz = (ROOT / "src/graphrag/visualization.py").read_text()
+    assert "min(10, degrees" not in viz
+
+
+def test_ui_decluttered_no_metric_cards_or_refresh():
+    source = (ROOT / "app.py").read_text()
+    assert "Refresh status" not in source.split("def setup_banner")[1].split("def ")[0]
+    # Metric cards only for real evaluation results, not page headers.
+    assert source.count("metric_row([") == 1
+    assert "Source {i + 1}" in source          # clean numbered sources
+    assert "chunk_id', 'unknown chunk'" not in source  # no raw IDs in labels
+    assert 'heading = (meta["title"]' in source  # abstract preview heading
