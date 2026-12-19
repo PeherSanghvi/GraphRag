@@ -88,3 +88,15 @@ def test_generate_no_chunks_explains_ingestion():
     out = pipe.generate("does metformin work?", [])
     assert out["grounded"] is False and out["sources"] == []
     assert "ingest_graph.py" in out["answer"]
+
+def test_corpus_graph_mismatch_stage():
+    # Repaired 5,000 corpus vs stale pre-repair graph (6,000 articles).
+    s = setup_status(5000, {"articles": 6000, "chunks": 28285,
+                            "entities": 87243, "relationships": 603251})
+    assert s["stage"] == "corpus_graph_mismatch" and not s["ready"]
+    assert "6,000" in s["message"] and "5,000" in s["message"]
+    assert "build_chunks.py" in s["next_command"]
+    # Matching counts stay ready; empty graph stays ingestion_pending.
+    ok = setup_status(5000, {"articles": 5000, "chunks": 10,
+                             "entities": 5, "relationships": 20})
+    assert ok["ready"]

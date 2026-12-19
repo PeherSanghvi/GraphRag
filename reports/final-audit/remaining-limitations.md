@@ -3,7 +3,9 @@
 ## BLOCKED / NOT_VERIFIED (only possible on peher's machine)
 5,000-corpus rebuild (peher approved 19 Dec 2026; root cause verified:
 5,000 scientific_papers/pubmed + 1,000 locally merged pubmedqa/context in
-articles.jsonl; repair/reset code pushed, live run pending); semantic
+articles.jsonl; live repair DONE 19 Dec 2026 — corpus exactly 5,000,
+validation ok; rebuild blocked at build_chunks semantic step by
+<=2-sentence over-limit bug, fixed code-side, resume pending); semantic
 ingestion; SEMANTIC_SIMILAR creation; live graph integrity; manual-10;
 full A-D evaluation + real matched N; BERTScore live; GDS live Cypher;
 screenshots/AppTest; dataset-alternative decision; entity-filter effect

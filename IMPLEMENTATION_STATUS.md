@@ -93,8 +93,13 @@ ingest_graph → run_evaluation --manual-10 → run_evaluation → streamlit run
   validation errors naming non-corpus sources + repair command, guarded
   graph reset (`ingest_graph.py --reset-graph --confirm-reset-graph`, graph
   data only, never .env/credentials), ingestion corpus-validation +
-  stale-chunk refusal. Tests: **153 passed, 6 skipped**.
-- Still BLOCKED (her machine only): live repair + chunk rebuild + graph
+  stale-chunk refusal. Tests: **158 passed, 6 skipped**.
+- Live repair DONE on her machine 19 Dec 2026 (kept 5,000, removed 1,000
+  pubmedqa/context preserved, validation ok); chunk rebuild then FAILED
+  at semantic step (over-limit 345-token chunk from <=2-sentence shortcut,
+  4,077 articles affected) — chunker fixed + regression tests; sidebar
+  nav contrast/active-color CSS fixed; corpus/graph mismatch banner added.
+- Still BLOCKED (her machine only): chunk rebuild resume + graph
   reset + re-ingestion (all strategies) + SEMANTIC_SIMILAR, manual-10, A-D
   evaluation + real matched N, BERTScore/GDS live, screenshots/AppTest.
   Project NOT marked complete; no evaluation metrics exist yet.

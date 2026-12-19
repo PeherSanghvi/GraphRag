@@ -12,3 +12,14 @@ faked. AppTest all-pages test included (tests/test_audit_ui.py; 13 passed,
 4 env-skipped in VM) and will execute where Streamlit exists. Capture locally:
 git pull; streamlit run app.py; open http://localhost:8501; screenshot all 7
 pages + a cited answer + Knowledge Graph legend into screenshots/.
+
+## Live follow-up (19 Dec 2026)
+Peher's screenshot: sidebar inactive nav white/invisible, active red
+(Streamlit button styles overriding theme CSS). Fixed with !important +
+stBaseButton selectors (inactive #16263F/#E6EEF7, active accent #087F79,
+focus outline #55D6BE) + CSS regression test. Same screenshot showed
+Abstracts 5,000 with graph counts 0 while Neo4j still held the stale
+6,000-article graph: stats() returns real DB counts (no corpus filter);
+setup_status now has a corpus_graph_mismatch stage naming both counts
+instead of presenting stale counts as current. Visual re-verification
+NOT_VERIFIED until she refreshes locally.

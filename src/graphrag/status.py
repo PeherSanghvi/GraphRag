@@ -79,6 +79,24 @@ def setup_status(article_count: int, stats: dict | None) -> dict:
     chunks = int(stats.get("chunks") or 0)
     entities = int(stats.get("entities") or 0)
     relationships = int(stats.get("relationships") or 0)
+    graph_articles = stats.get("articles")
+    if graph_articles is not None and int(graph_articles) > 0 \
+            and int(graph_articles) != article_count:
+        # Counts shown are real DB counts, but the graph was built from a
+        # different corpus (e.g. pre-repair 6,000 vs repaired 5,000) — say
+        # so instead of presenting stale counts as current (2026-12-19).
+        return {"stage": "corpus_graph_mismatch", "ready": False,
+                "title": "Graph was built from a different corpus — rebuild needed",
+                "message": (f"The downloaded corpus has {article_count:,} "
+                            f"abstracts, but Neo4j contains "
+                            f"{int(graph_articles):,} articles, {chunks:,} "
+                            f"chunks, {entities:,} entities and "
+                            f"{relationships:,} relationships. Those counts "
+                            "are the real database counts, but they are stale "
+                            "for the current corpus. Rebuild chunks, reset "
+                            "the graph (after a Neo4j backup) and re-ingest, "
+                            "then refresh this page."),
+                "next_command": CHUNK_COMMAND}
     if chunks == 0:
         return {"stage": "ingestion_pending", "ready": False,
                 "title": "Papers are loaded — graph ingestion has not run yet",

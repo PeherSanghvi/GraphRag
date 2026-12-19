@@ -13,3 +13,9 @@ API-change failures fixed compatibly in implementation.
 After peher approved the 5,000-corpus rebuild: **153 passed, 6 skipped,
 0 failed**, compile-all OK. New test_repair_corpus.py (12 tests). Live
 repair/rebuild/evaluation on her machine NOT_VERIFIED.
+
+## Semantic-chunker + sidebar follow-up (19 Dec 2026)
+**158 passed, 6 skipped, 0 failed**, compile-all OK. New tests: semantic
+1-sentence 345-token split, 2-sentence over-limit split, short-abstract
+single chunk, corpus/graph mismatch status, sidebar CSS. Live rebuild
+resume/evaluation on her machine NOT_VERIFIED.

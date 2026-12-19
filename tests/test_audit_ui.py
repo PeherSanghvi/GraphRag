@@ -242,3 +242,13 @@ def test_streamlit_apptest_all_pages():
         at.session_state["page"] = page
         at.run()
         assert not at.exception, f"{page}: {at.exception}"
+
+
+def test_sidebar_nav_css_readable_and_on_palette():
+    # Live screenshot 2026-12-19: inactive nav white/invisible, active red.
+    css = load_app().CSS
+    assert 'stBaseButton-secondary' in css and 'stBaseButton-primary' in css
+    assert 'background:#16263F !important' in css  # inactive: dark bg
+    assert 'color:#E6EEF7 !important' in css       # inactive: light text
+    assert 'background:#087F79 !important' in css  # active: palette accent
+    assert ':focus-visible' in css

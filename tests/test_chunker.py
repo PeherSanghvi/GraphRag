@@ -37,3 +37,24 @@ def test_chunk_article_dispatch_and_bad_strategy(embedder):
         chunk_article(art, "nope", embedder); assert False
     except ValueError:
         pass
+
+def test_semantic_one_sentence_345_tokens_split(embedder):
+    # Live regression 2026-12-19: <=2-sentence shortcut emitted 345 tokens.
+    text = " ".join(f"w{i}" for i in range(345)) + "."
+    chunks = semantic_chunks("a1", text, embedder, max_tokens=100)
+    assert [c.token_count for c in chunks] == [100, 100, 100, 45]
+    assert all(c.sentence_indices == (0,) and c.cluster_id == 0 for c in chunks)
+    assert len({c.chunk_id for c in chunks}) == len(chunks)
+    assert " ".join(c.text for c in chunks) == text
+
+def test_semantic_two_sentences_over_limit_split(embedder):
+    s1 = " ".join(f"a{i}" for i in range(150)) + "."
+    s2 = " ".join(f"B{i}" for i in range(80)) + "."
+    chunks = semantic_chunks("a1", f"{s1} {s2}", embedder, max_tokens=100)
+    assert [c.token_count for c in chunks] == [100, 50, 80]
+    assert [c.sentence_indices for c in chunks] == [(0,), (0,), (1,)]
+    assert " ".join(c.text for c in chunks) == f"{s1} {s2}"
+
+def test_semantic_short_abstract_still_single_chunk(embedder):
+    chunks = semantic_chunks("a", "One short sentence. Another short one.", embedder)
+    assert len(chunks) == 1 and chunks[0].sentence_indices == (0, 1)

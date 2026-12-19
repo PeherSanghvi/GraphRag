@@ -148,14 +148,24 @@ def semantic_chunks(article_id: str, text: str, embedder: Embedder,
     (HDBSCAN/agglomerative), emit chunks ordered by each cluster's first
     sentence, sentences in original order within a cluster. Every sentence
     appears exactly once across chunks (over-long sentences are token-split
-    into pieces sharing their sentence index + cluster_id). Short abstracts
-    (<=2 sentences or <=max_tokens) become a single chunk, cluster_id 0."""
+    into pieces sharing their sentence index + cluster_id). An abstract of
+    <=max_tokens total becomes a single chunk, cluster_id 0. A <=2-sentence
+    abstract OVER the limit is token-split sentence by sentence (live bug
+    2026-12-19: the old <=2-sentence shortcut emitted up to 345-token chunks
+    on the real corpus); every emitted chunk is <=max_tokens."""
     _check_max_tokens(max_tokens)
     sents = split_sentences(text)
     if not sents:
         return []
-    if len(sents) <= 2 or len(tokenize(text)) <= max_tokens:
+    if len(tokenize(text)) <= max_tokens:
         return [_mk(article_id, "semantic", 0, " ".join(sents), range(len(sents)), 0)]
+    if len(sents) <= 2:
+        chunks: list[Chunk] = []
+        for i, s in enumerate(sents):
+            for piece in fixed_token_chunks(article_id, s, max_tokens):
+                chunks.append(_mk(article_id, "semantic", len(chunks),
+                                  piece.text, (i,), 0))
+        return chunks
     embeddings = [list(e) for e in embedder.encode(sents)]
     validate_embeddings(embeddings, expected_count=len(sents),
                         context="semantic chunking embedder")
@@ -190,6 +200,9 @@ def semantic_chunks(article_id: str, text: str, embedder: Embedder,
                 flush(cur); cur, cur_len = [], 0
             cur.append(i); cur_len += n
         flush(cur)
+    over = [c.chunk_id for c in chunks if c.token_count > max_tokens]
+    if over:  # invariant: never emit an over-limit semantic chunk
+        raise RuntimeError(f"semantic chunks over {max_tokens} tokens: {over}")
     return chunks
 
 def chunk_article(article: dict, strategy: str, embedder: Embedder | None = None,

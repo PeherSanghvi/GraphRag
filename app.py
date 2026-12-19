@@ -53,13 +53,33 @@ CSS = """
 .block-container {max-width:1400px; padding-top:2rem;}
 section[data-testid="stSidebar"] {background:#101D31;}
 section[data-testid="stSidebar"] * {color:#E6EEF7 !important;}
-section[data-testid="stSidebar"] .stButton>button {background:transparent;
-  border:1px solid transparent; text-align:left; width:100%;
+/* Nav buttons: !important + stBaseButton selectors because Streamlit's own
+   secondary/primary button styles otherwise win (live screenshot
+   2026-12-19: inactive = white bg with near-invisible pale text, active =
+   off-palette red). Inactive: light text on dark sidebar; active: accent. */
+section[data-testid="stSidebar"] .stButton>button,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] {
+  background:#16263F !important; color:#E6EEF7 !important;
+  border:1px solid #2A3E5C !important; text-align:left; width:100%;
   border-radius:10px; padding:.45rem .7rem;}
-section[data-testid="stSidebar"] .stButton>button:hover {background:#1B2E4A;
-  border-color:#087F79;}
-section[data-testid="stSidebar"] .stButton>button[kind="primary"] {
-  background:#087F79; border-color:#55D6BE; font-weight:700;}
+section[data-testid="stSidebar"] .stButton>button *,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] *,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] * {
+  color:#E6EEF7 !important;}
+section[data-testid="stSidebar"] .stButton>button:hover,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"]:hover {
+  background:#1B2E4A !important; border-color:#087F79 !important;
+  color:#FFFFFF !important;}
+section[data-testid="stSidebar"] .stButton>button:focus-visible,
+section[data-testid="stSidebar"] button[data-testid^="stBaseButton-"]:focus-visible {
+  outline:2px solid #55D6BE !important; outline-offset:2px;}
+section[data-testid="stSidebar"] .stButton>button[kind="primary"],
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {
+  background:#087F79 !important; border-color:#55D6BE !important;
+  color:#FFFFFF !important; font-weight:700;}
+section[data-testid="stSidebar"] .stButton>button[kind="primary"]:hover,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"]:hover {
+  background:#0AA79B !important; color:#FFFFFF !important;}
 .card {background:#FFFFFF; border:1px solid #E0E6EF; border-radius:16px;
   padding:1.1rem 1.25rem; box-shadow:0 2px 10px rgba(16,29,49,.06);
   margin-bottom:1rem; overflow-wrap:anywhere;}
@@ -70,9 +90,12 @@ section[data-testid="stSidebar"] .stButton>button[kind="primary"] {
 .chip {display:inline-block; background:#E6F4F2; color:#101D31;
   border:1px solid #55D6BE; border-radius:999px; padding:.1rem .6rem;
   margin:.12rem; font-size:.85rem;}
-.stButton>button[kind="primary"] {background:#087F79; border-color:#087F79;
+.stButton>button[kind="primary"],
+button[data-testid="stBaseButton-primary"] {background:#087F79 !important;
+  border-color:#087F79 !important; color:#FFFFFF !important;
   border-radius:10px;}
-.stButton>button[kind="primary"]:hover {background:#0AA79B;}
+.stButton>button[kind="primary"]:hover,
+button[data-testid="stBaseButton-primary"]:hover {background:#0AA79B !important;}
 h1,h2,h3 {color:#18253B;}
 @media (max-width: 760px) { .block-container {padding-left:1rem; padding-right:1rem;} }
 </style>
