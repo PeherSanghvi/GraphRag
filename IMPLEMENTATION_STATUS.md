@@ -79,3 +79,22 @@ ingest_graph → run_evaluation --manual-10 → run_evaluation → streamlit run
 - Still BLOCKED (her machine only): semantic + similar ingestion, manual-10,
   A-D evaluation + real matched N, BERTScore/GDS live, screenshots/AppTest,
   dataset-alternative decision. Project NOT marked complete.
+
+## Update — 19 Dec 2026 (corpus repair decision)
+- Root cause verified from her `--validate-only` output: articles.jsonl =
+  5,000 `scientific_papers/pubmed` + 1,000 locally merged `pubmedqa/context`
+  gold articles (code never merges them; keeping them would bias evaluation).
+  Peher approved: rebuild to exactly 5,000 corpus abstracts. Backups exist on
+  her machine (`data\processed_backup_2026-12-19`,
+  `data\chunks_backup_2026-12-19`); graph still 6,000 articles, semantic 0.
+- Implemented + tested: `scripts/repair_corpus.py` (dry-run default,
+  timestamped backup before apply, non-corpus records preserved in
+  removed_non_corpus_records.jsonl, idempotent, refuses wrong kept count),
+  validation errors naming non-corpus sources + repair command, guarded
+  graph reset (`ingest_graph.py --reset-graph --confirm-reset-graph`, graph
+  data only, never .env/credentials), ingestion corpus-validation +
+  stale-chunk refusal. Tests: **153 passed, 6 skipped**.
+- Still BLOCKED (her machine only): live repair + chunk rebuild + graph
+  reset + re-ingestion (all strategies) + SEMANTIC_SIMILAR, manual-10, A-D
+  evaluation + real matched N, BERTScore/GDS live, screenshots/AppTest.
+  Project NOT marked complete; no evaluation metrics exist yet.

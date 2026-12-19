@@ -42,8 +42,12 @@ if __name__ == "__main__":
         hard = [e for e in report["errors"]
                 if args.allow_count_mismatch and "article_count" in e]
         if report["errors"] and len(hard) != len(report["errors"]):
-            sys.exit("ERROR: corpus validation failed (see above). Fix the corpus "
-                     "or pass --allow-count-mismatch for a count-only override.")
+            sys.exit("ERROR: corpus validation failed (see above). If "
+                     "non-corpus records (e.g. pubmedqa/context) are mixed "
+                     "into articles.jsonl, repair first: python "
+                     "scripts/repair_corpus.py (dry-run), then --apply. "
+                     "--allow-count-mismatch overrides a count-only "
+                     "mismatch, never non-corpus sources.")
         if report["errors"]:
             print("WARNING: proceeding despite count mismatch "
                   "(--allow-count-mismatch).")

@@ -1,10 +1,13 @@
 # Remaining Limitations + Exact Local Commands (19 Dec 2026)
 
 ## BLOCKED / NOT_VERIFIED (only possible on peher's machine)
-Semantic ingestion; SEMANTIC_SIMILAR creation; live graph integrity; manual-10;
+5,000-corpus rebuild (peher approved 19 Dec 2026; root cause verified:
+5,000 scientific_papers/pubmed + 1,000 locally merged pubmedqa/context in
+articles.jsonl; repair/reset code pushed, live run pending); semantic
+ingestion; SEMANTIC_SIMILAR creation; live graph integrity; manual-10;
 full A-D evaluation + real matched N; BERTScore live; GDS live Cypher;
-screenshots/AppTest; 5,000-vs-6,000 corpus decision + possible rebuild;
-dataset-alternative decision; entity-filter effect on 87,243 entities.
+screenshots/AppTest; dataset-alternative decision; entity-filter effect
+on the old 87,243 entities (graph will be rebuilt).
 Project is therefore NOT marked complete.
 
 ## Paste-ready commands (repo root, venv active)
@@ -15,14 +18,19 @@ cmd: `.venv\Scripts\activate.bat` · POSIX: `source .venv/bin/activate`
 git pull
 docker compose up -d
 python scripts/check_environment.py
-# Which 6,000 cause? (backup first)
-Copy-Item data\processed data\processed_backup_2026-12-19 -Recurse
-Copy-Item data\chunks data\chunks_backup_2026-12-19 -Recurse
-(Get-Content data\processed\articles.jsonl).Count
+# Backups already exist (processed_backup_2026-12-19 / chunks_backup_2026-12-19);
+# repair also makes its own timestamped backup before changing anything.
+# 1) Repair corpus to exactly 5,000 (dry-run first, then apply)
+python scripts/repair_corpus.py
+python scripts/repair_corpus.py --apply
 python scripts/download_data.py --validate-only
-python scripts/ingest_graph.py --validate-only
-# Semantic ingestion (idempotent), then similar edges (long O(n^2) pass)
-python scripts/ingest_graph.py --strategies semantic --skip-similar
+# 2) Rebuild ALL chunk strategies from the repaired corpus
+python scripts/build_chunks.py
+# 3) Back up/export Neo4j first (neo4j-admin database dump or volume copy),
+#    then reset the stale 6,000-article graph data (explicit confirmation)
+python scripts/ingest_graph.py --reset-graph --confirm-reset-graph
+# 4) Re-ingest all strategies, then similar edges (long O(n^2) pass)
+python scripts/ingest_graph.py --strategies fixed sentence semantic --skip-similar
 python scripts/ingest_graph.py --validate-only
 python scripts/ingest_graph.py --strategies semantic --replace-similar
 python scripts/ingest_graph.py --validate-only

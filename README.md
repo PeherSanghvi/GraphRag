@@ -8,10 +8,13 @@ Built from the project PDF (5 phases) and the master prompt (10 stages, 7-page U
 > peher's localhost:8501 with graph ingested — 6,000 articles, 28,285 chunks
 > (13,631 fixed + 14,654 sentence; semantic not yet ingested), 87,243 entities,
 > 603,251 relationships, green "Graph is ready" banner, cited Research
-> Assistant answer (Ollama `llama3.2:3b-fast`). Audit fixed data validation
-> (6,000 vs PDF 5,000 deviation explained, not silently rebuilt), chunking,
-> entity filtering, graph integrity/idempotency, retrieval scoring, honest
-> resumable evaluation, and all 7 UI pages. Tests: **141 passed, 6 skipped**.
+> Assistant answer (Ollama `llama3.2:3b-fast`). Root cause of 6,000 verified
+> 19 Dec 2026: 5,000 corpus abstracts + 1,000 locally merged PubMedQA gold
+> contexts; peher approved rebuilding to exactly 5,000 — safe repair/reset
+> tooling is pushed (`scripts/repair_corpus.py`, dry-run default), live
+> rebuild on her machine still pending. Audit also fixed chunking, entity
+> filtering, graph integrity/idempotency, retrieval scoring, honest
+> resumable evaluation, and all 7 UI pages. Tests: **153 passed, 6 skipped**.
 > Evaluation has NOT run yet — no metrics are claimed. See
 > [QA_AUDIT_CHECKLIST.md](QA_AUDIT_CHECKLIST.md),
 > [reports/final-audit/](reports/final-audit/remaining-limitations.md) and

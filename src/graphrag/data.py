@@ -12,24 +12,32 @@ any corpus change needs peher's approval (documented in IMPLEMENTATION_STATUS.md
 
 Corpus-size audit (2026-12-19): every default here / in config.py /
 scripts/download_data.py was already 5,000 (per PDF) and PubMedQA rows are
-NEVER merged into the article corpus (separate file). A 6,000-article graph
-therefore cannot come from a default in this code: it must be an explicit
-``--corpus-size 6000`` run, or Neo4j accumulation across re-ingests (ingestion
-MERGEs by article_id and never prunes articles absent from the current file,
-so a second, different 5,000-sample adds its new IDs on top of the first).
-This module now records provenance (dataset_manifest.json), validates counts /
+NEVER merged into the article corpus (separate file). Root cause of the
+6,000-article corpus on peher's machine was then verified from her local
+validation output: articles.jsonl contained 5,000
+``source=scientific_papers/pubmed`` records + 1,000
+``source=pubmedqa/context`` records merged locally (this code never creates
+that source). PubMedQA contexts are the evaluation gold articles, so keeping
+them in the corpus would bias evaluation. Peher approved the correct path on
+2026-12-19: rebuild to exactly 5,000 corpus abstracts. ``repair_corpus()``
+below separates non-corpus records out (preserved, never deleted) with a
+timestamped backup, dry-run by default and idempotent; validation now names
+non-corpus sources as the root cause and points at the repair command.
+This module also records provenance (dataset_manifest.json), validates counts /
 unique IDs / duplicate abstracts / missing fields (validation_report.json),
 refuses to silently overwrite a mismatched existing corpus, and is
 resumable (partial checkpoint) + idempotent (matching corpus is reused).
 """
 from __future__ import annotations
-import hashlib, json, os, random, re
+import hashlib, json, os, random, re, shutil
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Iterator
 
 DEFAULT_CORPUS_SIZE = 5000  # PDF spec: 5,000 PubMed abstracts
+CORPUS_SOURCE = "scientific_papers/pubmed"
+REPAIR_COMMAND = "python scripts/repair_corpus.py --apply"
 _WS = re.compile(r"\s+")
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 
@@ -74,7 +82,7 @@ def normalize_scientific_paper(row: dict) -> dict | None:
             "abstract_hash": abstract_hash(abstract),
             "section_names": clean_text(row.get("section_names")) or None,
             "missing_fields": missing,
-            "source": "scientific_papers/pubmed"}
+            "source": CORPUS_SOURCE}
 
 def normalize_pubmedqa(row: dict) -> dict | None:
     q = clean_text(row.get("question"))
@@ -180,6 +188,22 @@ def validate_corpus(articles: list[dict], expected_count: int | None = None,
     dup_ids = sorted(k for k, c in Counter(i for i in ids if i).items() if c > 1)
     dup_hashes = sorted(k for k, c in Counter(h for h in hashes if h).items() if c > 1)
     errors, warnings = [], []
+    sources = Counter(a.get("source") or "unknown" for a in articles)
+    non_corpus = {s: n for s, n in sorted(sources.items())
+                  if s not in (CORPUS_SOURCE, "unknown")}
+    if non_corpus:
+        detail = ", ".join(f"{n} record(s) with source={s!r}"
+                            for s, n in non_corpus.items())
+        errors.append(
+            f"non-corpus records in articles.jsonl: {detail}. Root cause: "
+            "records that are not scientific_papers/pubmed abstracts were "
+            "merged into the corpus (PubMedQA contexts are evaluation gold "
+            "articles and must not be in the corpus). Repair with: "
+            f"{REPAIR_COMMAND} (dry-run first without --apply; non-corpus "
+            "records are preserved in a separate file, not deleted)")
+    if sources.get("unknown"):
+        warnings.append(f"{sources['unknown']} record(s) have no source field; "
+                        "provenance cannot be verified for them")
     if expected_count is not None and len(articles) != expected_count:
         errors.append(f"article_count {len(articles)} != expected {expected_count}")
     if dup_ids:
@@ -210,11 +234,146 @@ def validate_corpus(articles: list[dict], expected_count: int | None = None,
               "missing_abstract": missing_abstract,
               "missing_title": missing_title,
               "missing_pub_date": missing_pub_date,
-              "sources": dict(Counter(a.get("source") or "unknown" for a in articles))}
+              "sources": dict(sources),
+              "non_corpus_sources": non_corpus}
     if qa is not None:
         report["qa_count"] = len(qa)
         report["qa_unique_pubids"] = len({q.get("pubid") for q in qa if q.get("pubid")})
     return report
+
+def stale_chunk_article_ids(chunks: Iterable[dict],
+                            articles: Iterable[dict]) -> list[str]:
+    """Article IDs referenced by chunk rows but absent from the corpus.
+    Non-empty means the chunk files were built from a different (e.g. the
+    old 6,000-record) corpus and must be rebuilt before ingestion —
+    ingesting them would resurrect removed articles (ingest MERGEs Article
+    nodes for every chunk's article_id)."""
+    corpus_ids = {a.get("article_id") for a in articles}
+    return sorted({c.get("article_id") for c in chunks
+                   if c.get("article_id") not in corpus_ids})
+
+
+def repair_corpus(processed_dir: Path,
+                  expected_count: int = DEFAULT_CORPUS_SIZE,
+                  apply: bool = False,
+                  backup_dir: Path | None = None,
+                  now: datetime | None = None) -> dict:
+    """Separate a mixed-source articles.jsonl back to the PDF corpus.
+
+    Keeps exactly the ``source=scientific_papers/pubmed`` records; every
+    other record (e.g. locally merged ``pubmedqa/context`` gold articles) is
+    moved to ``removed_non_corpus_records.jsonl`` — preserved, never
+    deleted. Dry-run by default (``apply=False`` writes nothing). Applying
+    first copies the current processed files to a timestamped backup
+    directory (``processed_backup_YYYYMMDD_HHMMSS`` next to ``processed/``,
+    or ``backup_dir`` if given) and refuses to proceed if the backup cannot
+    be created or if the kept records do not validate at exactly
+    ``expected_count`` (unique IDs, no duplicate abstracts). Idempotent:
+    an already-clean corpus is a no-op success, even with ``apply=True``.
+    Returns a JSON-serializable report; ``ok`` False means nothing was
+    changed and the report says why."""
+    processed = Path(processed_dir)
+    articles_path = processed / "articles.jsonl"
+    stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%d_%H%M%S")
+    report: dict = {"ok": False, "applied": False, "dry_run": not apply,
+                    "expected_count": expected_count,
+                    "articles_path": str(articles_path),
+                    "backup_dir": None, "removed_path": None,
+                    "already_clean": False, "errors": []}
+    if expected_count <= 0:
+        report["errors"].append(f"expected_count must be positive, got {expected_count}")
+        return report
+    if not articles_path.exists():
+        report["errors"].append(f"{articles_path} not found; nothing to repair. "
+                                "Run scripts/download_data.py first.")
+        return report
+    articles = list(read_jsonl(articles_path))
+    kept = [a for a in articles if a.get("source") == CORPUS_SOURCE]
+    removed = [a for a in articles if a.get("source") != CORPUS_SOURCE]
+    report.update({
+        "before_count": len(articles),
+        "before_sources": dict(Counter(a.get("source") or "unknown"
+                                       for a in articles)),
+        "kept_count": len(kept),
+        "removed_count": len(removed),
+        "removed_sources": dict(Counter(a.get("source") or "unknown"
+                                        for a in removed)),
+    })
+    kept_validation = validate_corpus(kept, expected_count=expected_count)
+    report["kept_validation"] = kept_validation
+    if not kept_validation["ok"]:
+        report["errors"].append(
+            f"kept {CORPUS_SOURCE} records do not validate at exactly "
+            f"{expected_count}: {kept_validation['errors']}. Refusing to "
+            "change anything — re-download with scripts/download_data.py "
+            "--force (after a backup) or investigate the corpus first.")
+        return report
+    if not removed:
+        report.update({"ok": True, "already_clean": True})
+        return report
+    if not apply:
+        report["ok"] = True
+        report["next_step"] = (f"dry-run only, nothing written. Re-run with "
+                               f"--apply ({REPAIR_COMMAND}) to separate the "
+                               f"{len(removed)} non-corpus record(s).")
+        return report
+    # Apply: backup first, abort if it cannot be created/verified.
+    backup = Path(backup_dir) if backup_dir else (
+        processed.parent / f"processed_backup_{stamp}")
+    suffix = 1
+    while backup.exists() and any(backup.iterdir()):
+        suffix += 1
+        backup = processed.parent / f"processed_backup_{stamp}_{suffix}"
+    try:
+        backup.mkdir(parents=True, exist_ok=True)
+        for name in ("articles.jsonl", "pubmedqa.jsonl", "dataset_stats.json",
+                     "dataset_manifest.json", "validation_report.json"):
+            src = processed / name
+            if src.exists():
+                shutil.copy2(src, backup / name)
+        if not (backup / "articles.jsonl").exists() or \
+                (backup / "articles.jsonl").stat().st_size != articles_path.stat().st_size:
+            raise OSError("backup copy of articles.jsonl missing or truncated")
+    except OSError as e:
+        report["errors"].append(f"backup failed ({e}); refusing to modify "
+                                "the corpus without a recoverable backup.")
+        return report
+    report["backup_dir"] = str(backup)
+    removed_path = processed / "removed_non_corpus_records.jsonl"
+    if removed_path.exists():
+        removed_path = processed / f"removed_non_corpus_records_{stamp}.jsonl"
+    write_jsonl(removed, removed_path)
+    report["removed_path"] = str(removed_path)
+    write_jsonl(kept, articles_path)
+    after = validate_corpus(list(read_jsonl(articles_path)),
+                            expected_count=expected_count)
+    report["after_validation"] = after
+    if not after["ok"]:  # pre-validated, so this means disk corruption: roll back
+        shutil.copy2(backup / "articles.jsonl", articles_path)
+        report["errors"].append(
+            f"post-repair validation failed {after['errors']}; original "
+            f"articles.jsonl restored from {backup}.")
+        return report
+    qa_path = processed / "pubmedqa.jsonl"
+    qa = list(read_jsonl(qa_path)) if qa_path.exists() else None
+    (processed / "validation_report.json").write_text(
+        json.dumps(validate_corpus(kept, expected_count=expected_count, qa=qa),
+                   indent=2), encoding="utf-8")
+    (processed / "dataset_stats.json").write_text(
+        json.dumps(dataset_stats(kept, qa), indent=2), encoding="utf-8")
+    report.update({"ok": True, "applied": True,
+                   "repaired_at_utc": (now or datetime.now(timezone.utc)).isoformat(),
+                   "next_steps": [
+                       "chunk files built from the old corpus are stale: "
+                       "rebuild all strategies (python scripts/build_chunks.py)",
+                       "reset the stale Neo4j graph data (python "
+                       "scripts/ingest_graph.py --reset-graph "
+                       "--confirm-reset-graph) after a Neo4j backup/export",
+                       "re-ingest fixed+sentence+semantic, then validate"]})
+    (processed / "corpus_repair_report.json").write_text(
+        json.dumps(report, indent=2), encoding="utf-8")
+    return report
+
 
 def collect_articles(rows: Iterable[dict], corpus_size: int,
                      existing: Iterable[dict] = (),

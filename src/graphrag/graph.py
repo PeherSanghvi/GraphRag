@@ -437,6 +437,38 @@ class GraphStore:
                      **params)
         return n
 
+    def reset_graph_data(self, confirm: bool = False,
+                         batch: int = 1000) -> dict:
+        """Delete ALL Article/Chunk/Entity graph data (batched DETACH DELETE).
+
+        For rebuilding after a corpus repair: ingestion MERGEs and never
+        prunes, so stale articles/chunks/entities from the old corpus would
+        otherwise survive forever. Guarded: refuses unless confirm=True
+        (the CLI requires an explicit --confirm-reset-graph flag) and the
+        caller must back up/export Neo4j first — this is not undoable.
+        Only graph data is deleted: schema constraints/indexes stay, and
+        credentials/.env are never touched. Returns before/after counts."""
+        if not confirm:
+            raise ValueError(
+                "reset_graph_data refused: pass confirm=True only after a "
+                "Neo4j backup/export (CLI: --reset-graph "
+                "--confirm-reset-graph). Nothing was deleted.")
+        _check_batch(batch)
+        before = self.stats()
+        deleted = {}
+        for label in ("Chunk", "Entity", "Article"):
+            total = 0
+            while True:
+                rows = self.run(f"MATCH (n:{label}) RETURN count(n) AS n")
+                remaining = int(rows[0]["n"]) if rows else 0
+                if remaining == 0:
+                    break
+                self.run(f"MATCH (n:{label}) WITH n LIMIT $batch "
+                         "DETACH DELETE n", batch=batch)
+                total += min(batch, remaining)
+            deleted[label] = total
+        return {"before": before, "deleted": deleted, "after": self.stats()}
+
     def create_semantic_similar(self, chunks: Sequence[dict],
                                 embeddings: Sequence[Sequence[float]],
                                 threshold: float = SIMILARITY_THRESHOLD,

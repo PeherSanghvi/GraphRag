@@ -7,16 +7,25 @@ PDF indicative targets (~5k chunks / ~10k entities) are NOT forced: with
 100-token chunks over 6,000 abstracts, 28k chunks across two strategies is the
 honest arithmetic, and entity count depends on SciSpacy output + filtering.
 
-## Why 6,000 instead of 5,000?
-No code default produces 6,000 (all defaults were already 5,000; PubMedQA
-contexts are never merged into the corpus). Two possible causes, distinguishable
-only on her machine: (1) explicit `--corpus-size 6000` run, or (2) Neo4j MERGE
-accumulation across re-ingests (ingestion never prunes absent articles).
-Distinguish: if `data/processed/articles.jsonl` has 6,000 lines → cause 1;
-5,000 lines but 6,000 Article nodes → cause 2. Commands in
-remaining-limitations.md. **Deviation not silently "corrected"**: rebuilding to
-exactly 5,000 needs her approval + Neo4j backup first (re-ingest alone will not
-remove extra Articles).
+## Why 6,000 instead of 5,000? — root cause VERIFIED (19 Dec 2026)
+Her local `download_data.py --validate-only` output: article_count 6000,
+sources {scientific_papers/pubmed: 5000, pubmedqa/context: 1000}, no duplicate
+IDs/abstracts. So 1,000 PubMedQA context records (the evaluation gold
+articles) were merged into articles.jsonl locally on her machine; this code
+never creates that source. Keeping them would bias evaluation, so peher
+approved the correct path on 19 Dec 2026: **rebuild to exactly 5,000 corpus
+abstracts**. Backups already exist on her machine
+(`data\processed_backup_2026-12-19`, `data\chunks_backup_2026-12-19`).
+Implemented: `scripts/repair_corpus.py` (dry-run default; --apply creates a
+timestamped backup first, keeps exactly the 5,000 scientific_papers/pubmed
+records, moves non-corpus records to removed_non_corpus_records.jsonl —
+preserved, never deleted — validates, idempotent), validation errors now
+name non-corpus sources + the repair command, guarded Neo4j graph reset
+(`ingest_graph.py --reset-graph --confirm-reset-graph`, graph data only),
+and ingestion refuses invalid corpora / stale chunk files so removed
+QA-context articles cannot re-enter the graph. **Live rebuild still pending
+on her machine** (graph still shows 6,000 articles, semantic 0); exact
+commands in remaining-limitations.md. Tests: 153 passed, 6 skipped.
 
 ## Fixes
 Duplicate-abstract detection by normalized-text hash, deterministic IDs

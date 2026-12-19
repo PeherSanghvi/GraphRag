@@ -8,3 +8,8 @@ Streamlit absent or broken in VM venv — numpy bus-errors on import here).
 check_environment.py --quick exits 1 in VM honestly (required deps/Neo4j/
 Ollama blocked). Mocks/fakes only in isolated tests. No test weakened to pass;
 API-change failures fixed compatibly in implementation.
+
+## Corpus-repair follow-up (19 Dec 2026)
+After peher approved the 5,000-corpus rebuild: **153 passed, 6 skipped,
+0 failed**, compile-all OK. New test_repair_corpus.py (12 tests). Live
+repair/rebuild/evaluation on her machine NOT_VERIFIED.

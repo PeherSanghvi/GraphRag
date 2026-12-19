@@ -1,7 +1,8 @@
 # QA Audit Checklist — GraphRAG for Scientific Literature
 
 Audit date: 19 Dec 2026. Baseline before audit: **30 passed, 2 skipped**.
-After audit: **141 passed, 6 skipped** (`.venv/bin/python -m pytest -q`, this VM),
+After audit: **141 passed, 6 skipped**; after corpus-repair follow-up (below):
+**153 passed, 6 skipped** (`.venv/bin/python -m pytest -q`, this VM),
 compile-all OK. Statuses: PASSED / FAILED / FIXED / BLOCKED / NOT_VERIFIED.
 Live Neo4j/Ollama/evaluation cannot run in the audit VM (no Docker/Neo4j/Ollama,
 tight RAM, empty local data dirs); those rows are BLOCKED/NOT_VERIFIED with exact
@@ -17,7 +18,7 @@ integration · P2 UI/UX/performance · P3 docs/maintainability.
 
 | # | Pri | Requirement | Expected Output | Actual Output | Issue | Root Cause | Fix | Test Evidence | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | P0 | Corpus = 5,000 abstracts (PDF) | 5,000 unique abstracts | 6,000 articles on her DB; every code default already 5,000 | Count mismatch was undetectable | Explicit `--corpus-size 6000` run OR Neo4j MERGE accumulation across re-ingests (never prunes); no validation/provenance existed | `validate_corpus`, dataset manifest, refuse silent overwrite, resumable/atomic download, `build_chunks` count gate | 74 data audit tests; synthetic CLI exits 1 on 6≠5000 | FIXED (code); her DB NOT_VERIFIED — run `--validate-only` locally |
+| 1 | P0 | Corpus = 5,000 abstracts (PDF) | 5,000 unique abstracts | 6,000 articles on her DB; every code default already 5,000 | Count mismatch was undetectable | VERIFIED 19 Dec 2026 from her `--validate-only` output: articles.jsonl = 5,000 `scientific_papers/pubmed` + 1,000 locally merged `pubmedqa/context` gold articles (code never merges them); keeping them would bias evaluation | `validate_corpus` names non-corpus sources + repair command; `scripts/repair_corpus.py` (dry-run default, timestamped backup, removed records preserved, idempotent); guarded graph reset; stale-chunk ingestion refusal | `tests/test_repair_corpus.py` (12 tests); her validation output (6000≠5000, sources breakdown) | FIXED (code); live rebuild BLOCKED on her machine — peher approved 5,000 rebuild 19 Dec 2026, not yet run |
 | 2 | P0 | No duplicate abstracts | Dedup by ID + text | ID-only dedup | Same abstract under different IDs kept | No text-hash dedup | `abstract_hash` + collect dedup + counters | `test_collect_dedupes_*` | FIXED |
 | 3 | P0 | Honest metadata | Missing title/pub_date labeled, never fabricated | Bare `None` | Source has neither field | Unlabeled absence | `missing_fields` per record; IDs unchanged | `test_normalize_honest_missing_metadata` | FIXED |
 | 4 | P1 | Resumable/idempotent download | Checkpoint + atomic write + reuse-if-valid | Crash = restart/truncated JSONL | Non-atomic write, no checkpoint | Partial checkpoint every 250, tmp+replace, reuse valid corpus | `test_download_reuses_*`, refuses overwrite | FIXED; live download NOT_VERIFIED |
@@ -56,3 +57,4 @@ integration · P2 UI/UX/performance · P3 docs/maintainability.
 | 37 | P3 | Docs/reports match implementation | QA checklist + final-audit reports | Docs predated audit; stale counts (30 tests) | — | This file + `reports/final-audit/` + updated README/status/checklist/test report | This audit | FIXED |
 | 38 | P3 | Screenshots of 7 pages | Fresh captures | None in VM (no Streamlit/Neo4j/Ollama) | Environment | AppTest included; capture instructions in UI report | — | NOT_VERIFIED — capture locally |
 | 39 | P0 | Final acceptance (PDF complete) | All mandatory live items verified | Semantic ingestion, SEMANTIC_SIMILAR, manual-10, A–D evaluation, GDS live, screenshots unverified | Live runs only possible on her machine | Exact paste-ready commands in remaining-limitations report | — | BLOCKED — do not mark complete |
+| 40 | P0 | Safe 5,000-corpus rebuild path | Repair + chunk rebuild + graph reset + re-ingest without data loss or QA-context resurrection | Backups exist on her machine (`data\processed_backup_2026-12-19`, `data\chunks_backup_2026-12-19`); graph still 6,000 articles / semantic 0 | Mixed-source corpus + MERGE ingestion never prunes stale nodes | `repair_corpus.py --apply` (backup-first, removed preserved), `build_chunks` source gate, `ingest_graph.py --reset-graph --confirm-reset-graph` (refuses without confirmation, graph data only), corpus validation + stale-chunk refusal before ingest | Repair/reset/stale-chunk tests incl. CLI dry-run→apply | FIXED (code); live rebuild + evaluation NOT_VERIFIED — exact commands in remaining-limitations.md |
