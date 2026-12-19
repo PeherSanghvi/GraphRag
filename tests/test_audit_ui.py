@@ -209,8 +209,7 @@ def test_reduce_dimensions_guards_if_available():
 def test_app_importable_without_side_effects():
     app = load_app()  # must not require Streamlit or run the UI
     assert app.PAGES == ["Research Assistant", "Knowledge Graph",
-                         "Research Library", "Semantic Chunking",
-                         "Model Evaluation", "RAG Comparison", "Configuration"]
+                         "Semantic Chunking", "Model Evaluation"]
     assert set(app.PAGE_FUNCS) == set(app.PAGES)
     assert app.esc("<b>x</b> & y") == "&lt;b&gt;x&lt;/b&gt; &amp; y"
     for color in ("#101D31", "#087F79", "#55D6BE", "#F5F7FB", "#FFFFFF",
@@ -225,9 +224,9 @@ def test_app_wiring_regressions():
     # Answers/abstracts must not be interpolated raw into HTML cards.
     assert "card(f\"<h3>Answer</h3><p>{result" not in source
     assert "esc(text)" in source
-    # No credentials displayed; reset + connectivity checks present.
+    # No credentials displayed; sidebar footer shows connection status.
     assert "neo4j_password" not in source and "openai_api_key" not in source
-    assert "Reset to defaults" in source
+    assert "sidebar-stats" in source
 
 
 def test_streamlit_apptest_all_pages():
@@ -235,23 +234,31 @@ def test_streamlit_apptest_all_pages():
     if not _importable("streamlit"):
         pytest.skip("streamlit not installed in this environment (AppTest BLOCKED)")
     from streamlit.testing.v1 import AppTest
-    for page in ["Research Assistant", "Knowledge Graph", "Research Library",
-                 "Semantic Chunking", "Model Evaluation", "RAG Comparison",
-                 "Configuration"]:
+    for page in ["Research Assistant", "Knowledge Graph",
+                 "Semantic Chunking", "Model Evaluation"]:
         at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
         at.session_state["page"] = page
         at.run()
         assert not at.exception, f"{page}: {at.exception}"
 
 
-def test_sidebar_nav_css_readable_and_on_palette():
-    # Live screenshot 2026-12-19: inactive nav white/invisible, active red.
-    css = load_app().CSS
-    assert 'stBaseButton-secondary' in css and 'stBaseButton-primary' in css
-    assert 'background:#16263F !important' in css  # inactive: dark bg
-    assert 'color:#E6EEF7 !important' in css       # inactive: light text
-    assert 'background:#087F79 !important' in css  # active: palette accent
-    assert ':focus-visible' in css
+def test_sidebar_radio_nav_uniform_rows():
+    # Button CSS failed twice live (ragged widths); nav is now a styled
+    # st.radio whose rows are identical width/height by construction.
+    app = load_app()
+    source = (ROOT / "app.py").read_text()
+    assert 'st.radio("Navigation", PAGES, key="page"' in source
+    assert 'div[role="radiogroup"] > label' in app.CSS
+    assert "width:100% !important" in app.CSS
+    assert "height:2.6rem" in app.CSS
+    assert "background:#087F79 !important" in app.CSS  # checked row accent
+    assert "input:checked" in app.CSS
+    for cls in ("sidebar-brand", "sidebar-title", "sidebar-subtitle",
+                "sidebar-stats"):
+        assert cls in app.CSS
+    # Removed pages are gone from nav and page functions.
+    for gone in ("Research Library", "RAG Comparison", "Configuration"):
+        assert gone not in app.PAGES and gone not in app.PAGE_FUNCS
 
 
 def test_no_nested_expanders_anywhere_in_app():
@@ -293,23 +300,6 @@ def test_no_nested_expanders_anywhere_in_app():
     assert "st.container(border=True) if nested" in source
 
 
-def test_sidebar_polish_classes_and_states():
-    app = load_app()
-    for cls in ("sidebar-brand", "sidebar-title", "sidebar-subtitle",
-                "sidebar-group", "sidebar-stats"):
-        assert cls in app.CSS
-    assert "#55D6BE" in app.CSS          # subtitle / active indicator
-    assert "justify-content:flex-start" in app.CSS  # left-aligned nav
-    assert "box-shadow:inset 4px 0 0 #55D6BE" in app.CSS  # active marker
-    # Uniform full width: containers AND buttons forced to 100% (live
-    # screenshot: inactive buttons shrank to text width, ragged edge).
-    assert 'stElementContainer"]:has(.stButton)' in app.CSS
-    assert app.CSS.count("width:100% !important") >= 2
-    assert "height:2.55rem" in app.CSS  # consistent nav height
-    source = (ROOT / "app.py").read_text()
-    assert "sidebar-brand" in source.split("def sidebar")[1].split("def ")[0]
-
-
 def test_graph_edge_labels_hidden_by_default():
     """19 Dec video: MENTIONS/HAS_CHUNK on every edge cluttered the graph."""
     import inspect
@@ -317,8 +307,9 @@ def test_graph_edge_labels_hidden_by_default():
     assert inspect.signature(pyvis_html).parameters[
         "show_edge_labels"].default is False
     source = (ROOT / "app.py").read_text()
-    assert '"Show relationship labels", value=False' in source
-    assert "show_edge_labels=show_labels" in source
+    # No toggle at all (user decision 2026-12-19): labels permanently off.
+    assert "Show relationship labels" not in source
+    assert "show_edge_labels=False" in source
     # Uniform node size within kind: no degree-based size bonus.
     viz = (ROOT / "src/graphrag/visualization.py").read_text()
     assert "min(10, degrees" not in viz
@@ -326,9 +317,9 @@ def test_graph_edge_labels_hidden_by_default():
 
 def test_ui_decluttered_no_metric_cards_or_refresh():
     source = (ROOT / "app.py").read_text()
-    assert "Refresh status" not in source.split("def setup_banner")[1].split("def ")[0]
-    # Metric cards only for real evaluation results, not page headers.
-    assert source.count("metric_row([") == 1
+    assert "Refresh status" not in source
     assert "Source {i + 1}" in source          # clean numbered sources
     assert "chunk_id', 'unknown chunk'" not in source  # no raw IDs in labels
-    assert 'heading = (meta["title"]' in source  # abstract preview heading
+    # Streaming answers + cached pipeline (speed overhaul).
+    assert "generate_stream" in source
+    assert "_cache_resource" in source

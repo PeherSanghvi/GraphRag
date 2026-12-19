@@ -42,7 +42,7 @@ class FakeGraph:
 
 class FakeLLM:
     def complete(self, system, user):
-        assert "untrusted" in system and "[c1]" in user
+        assert "untrusted" in system and "[1] evidence" in user  # short citations
         return "Answer grounded in evidence [c1]."
 
 def test_pipeline_retrieve_generate(embedder):

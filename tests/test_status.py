@@ -6,8 +6,8 @@ from graphrag.llm import LLMClient
 from graphrag.rag_pipeline import RAGPipeline
 from graphrag.status import (PAGE_GUIDE, INGEST_COMMAND, setup_status)
 
-PAGES = ["Research Assistant", "Knowledge Graph", "Research Library",
-         "Semantic Chunking", "Model Evaluation", "RAG Comparison", "Configuration"]
+PAGES = ["Research Assistant", "Knowledge Graph", "Semantic Chunking",
+         "Model Evaluation"]  # 4 PDF-required pages (2026-12-19 simplification)
 
 def test_page_guide_covers_all_pages():
     assert sorted(PAGE_GUIDE) == sorted(PAGES)

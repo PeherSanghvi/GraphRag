@@ -5,7 +5,7 @@ HF datasets → `data.py` (clean/dedup/sample/stats) → `chunker.py` (3 strateg
 JSONL) → embeddings (MiniLM 384-d) + entities (SciSpacy) → `graph.py` (Neo4j
 constraints, `chunk_embedding` vector index 384/cosine, UNWIND idempotent ingest,
 SEMANTIC_SIMILAR > 0.85) → `rag_pipeline.py` retrieve/generate →
-`optimization.py` (decomposition, GDS rerank) → Streamlit `app.py` (7 pages).
+`optimization.py` (decomposition, GDS rerank) → Streamlit `app.py` (4 PDF-required pages).
 `evaluation.py` benchmarks 4 configs resumably.
 
 ## Key decisions
@@ -38,7 +38,7 @@ share entities/methods, not just boilerplate words.
 ROUGE-L measures word overlap with the PubMedQA long answer (the abstract's
 conclusion). It rewards copying phrasing, penalises correct paraphrase, and says
 nothing about factual grounding. Always pair it with BERTScore, citation checks,
-and reading actual answers (RAG Comparison page / manual-10 table).
+and reading actual answers (manual-10 table).
 
 ## Security
 Parameterized Cypher only; secrets only via `.env` (git-ignored, never displayed

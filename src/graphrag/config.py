@@ -31,7 +31,9 @@ class Settings:
     openai_model: str = field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4o-mini"))
     ollama_base_url: str = field(default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"))
     ollama_model: str = field(default_factory=lambda: os.getenv("OLLAMA_MODEL", "llama3.1"))
-    top_k: int = 5
+    top_k: int = 4  # fewer evidence chunks = shorter prompt = faster answers
+    ollama_num_predict: int = field(default_factory=lambda: int(os.getenv("OLLAMA_NUM_PREDICT", "350")))
+    llm_temperature: float = 0.1
     similarity_threshold: float = 0.85
     chunk_token_limit: int = 100
     corpus_size: int = 5000

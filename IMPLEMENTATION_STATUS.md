@@ -93,7 +93,7 @@ ingest_graph → run_evaluation --manual-10 → run_evaluation → streamlit run
   validation errors naming non-corpus sources + repair command, guarded
   graph reset (`ingest_graph.py --reset-graph --confirm-reset-graph`, graph
   data only, never .env/credentials), ingestion corpus-validation +
-  stale-chunk refusal. Tests: **162 passed, 6 skipped**.
+  stale-chunk refusal. Tests: **167 passed, 6 skipped**.
 - Live repair DONE on her machine 19 Dec 2026 (kept 5,000, removed 1,000
   pubmedqa/context preserved, validation ok); chunk rebuild then FAILED
   at semantic step (over-limit 345-token chunk from <=2-sentence shortcut,
@@ -103,3 +103,25 @@ ingest_graph → run_evaluation --manual-10 → run_evaluation → streamlit run
   reset + re-ingestion (all strategies) + SEMANTIC_SIMILAR, manual-10, A-D
   evaluation + real matched N, BERTScore/GDS live, screenshots/AppTest.
   Project NOT marked complete; no evaluation metrics exist yet.
+
+## 19 Dec 2026 evening — simplification + speed + evaluation overhaul
+- Live graph verified: 5,000 articles / 33,737 chunks / 75,250 entities /
+  710,927 relationships / 362 SEMANTIC_SIMILAR, validation OK. Manual-10
+  stopped honestly at matched N=0 (no PMID, zero overlap) — that is the
+  cause of empty Model Evaluation scores.
+- UI: 7 pages -> 4 PDF-required pages (Research Assistant, Knowledge Graph,
+  Semantic Chunking, Model Evaluation); Research Library / RAG Comparison /
+  Configuration removed from nav (backend kept; status in sidebar footer).
+  Sidebar nav = styled st.radio, uniform rows (button CSS failed twice).
+  Relationship labels permanently OFF, no toggle. KG default 40 nodes,
+  legend explained in plain words.
+- Speed: cached pipeline/embedder/driver, top_k 5->4, prompt chunks capped
+  900 chars, short [1] citations, Ollama num_predict=350/temperature 0.1/
+  keep_alive, streaming answers, cached chunk counts, smaller expansion.
+- Evidence: refuse only when retrieval finds ~nothing (threshold 0.02);
+  modest evidence answers with weak_evidence flag. Citation format [1]
+  (hash chunk_ids made the 3B model miscite -> false 'insufficient').
+- Evaluation: new PubMedQA-context mode (`eval_context.py`, default in
+  run_evaluation.py): 1,000 contexts indexed, A-D configs, retrieval N and
+  generation N separate, resumable, real scores. Live run + screenshots
+  NOT_VERIFIED until peher runs it. Tests: 167 passed, 6 skipped.

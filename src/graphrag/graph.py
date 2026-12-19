@@ -237,6 +237,7 @@ class GraphStore:
     def __init__(self, settings: Settings = SETTINGS, driver=None):
         self.settings = settings
         self._driver = driver
+        self._count_cache: dict = {}  # (strategy) -> (total, matching, ts)
 
     @property
     def driver(self):
@@ -568,13 +569,21 @@ class GraphStore:
         _check_limit(top_k, "top_k", maximum=1000)
         if strategy is not None and strategy not in STRATEGIES:
             raise ValueError(f"unknown strategy {strategy!r}, expected one of {STRATEGIES} or None")
-        counts = self.run(
-            "CALL { MATCH (c:Chunk) RETURN count(c) AS total } "
-            "CALL { MATCH (c:Chunk) WHERE $strategy IS NULL OR c.strategy = $strategy "
-            "RETURN count(c) AS matching } RETURN total, matching",
-            strategy=strategy)
-        total = int(counts[0]["total"]) if counts else 0
-        matching = int(counts[0]["matching"]) if counts else 0
+        # Chunk counts change only on ingestion; cache 60s instead of two
+        # full count scans on every question (speed, 2026-12-19).
+        import time as _time
+        cached = self._count_cache.get(strategy)
+        if cached and _time.time() - cached[2] < 60:
+            total, matching = cached[0], cached[1]
+        else:
+            counts = self.run(
+                "CALL { MATCH (c:Chunk) RETURN count(c) AS total } "
+                "CALL { MATCH (c:Chunk) WHERE $strategy IS NULL OR c.strategy = $strategy "
+                "RETURN count(c) AS matching } RETURN total, matching",
+                strategy=strategy)
+            total = int(counts[0]["total"]) if counts else 0
+            matching = int(counts[0]["matching"]) if counts else 0
+            self._count_cache[strategy] = (total, matching, _time.time())
         if total == 0 or matching == 0:
             return []
         q = ("CALL db.index.vector.queryNodes('chunk_embedding', $fetch, $embedding) "
@@ -605,7 +614,7 @@ class GraphStore:
 
     def expand_via_entities(self, chunk_ids: Sequence[str], limit: int = 20,
                             strategy: str | None = None,
-                            max_entity_degree: int = 1000) -> list[dict]:
+                            max_entity_degree: int = 300) -> list[dict]:
         """Depth<=2 expansion: Chunk -MENTIONS-> Entity <-MENTIONS- Chunk.
 
         strategy: when set, expanded chunks are restricted to that strategy
@@ -676,8 +685,8 @@ class GraphStore:
                 edges.append({"source": source, "target": target, "type": rel_type})
 
         for r in rows:
-            add_node(r["article_id"], r.get("title") or r["article_id"], "Article")
-            add_node(r["chunk_id"], r["chunk_id"], "Chunk")
+            add_node(r["article_id"], r.get("title") or "Paper", "Article")
+            add_node(r["chunk_id"], (r.get("chunk_text") or "Chunk")[:42], "Chunk")
             add_node("entity:" + r["entity"], r["entity"], "Entity")
             add_edge(r["article_id"], r["chunk_id"], "HAS_CHUNK")
             add_edge(r["chunk_id"], "entity:" + r["entity"], "MENTIONS")
@@ -696,7 +705,8 @@ class GraphStore:
             "MATCH (a:Article)-[:HAS_CHUNK]->(c:Chunk)-[:MENTIONS]->(e:Entity) "
             "WHERE c.chunk_id IN $chunk_ids "
             "RETURN a.article_id AS article_id, a.title AS title, "
-            "c.chunk_id AS chunk_id, e.name AS entity, e.type AS entity_type "
+            "c.chunk_id AS chunk_id, c.text AS chunk_text, "
+            "e.name AS entity, e.type AS entity_type "
             "ORDER BY c.chunk_id, e.name LIMIT $limit",
             chunk_ids=list(chunk_ids), limit=limit)
         similar = self.run(
@@ -712,7 +722,7 @@ class GraphStore:
         degree is counted across the whole graph first (grouping the matched
         Article-Chunk-Entity rows would give every row weight 1)."""
         _check_limit(limit)
-        entity_limit = max(5, min(25, limit // 3 or 5))
+        entity_limit = max(5, min(12, limit // 4 or 5))
         top = self.run(
             "MATCH (c:Chunk)-[:MENTIONS]->(e:Entity) "
             "WITH e, count(DISTINCT c) AS mentions "
@@ -724,7 +734,8 @@ class GraphStore:
             "MATCH (a:Article)-[:HAS_CHUNK]->(c:Chunk)-[:MENTIONS]->(e:Entity) "
             "WHERE e.name IN $names "
             "RETURN a.article_id AS article_id, a.title AS title, "
-            "c.chunk_id AS chunk_id, e.name AS entity, e.type AS entity_type "
+            "c.chunk_id AS chunk_id, c.text AS chunk_text, "
+            "e.name AS entity, e.type AS entity_type "
             "ORDER BY e.name, c.chunk_id LIMIT $limit",
             names=[r["name"] for r in top], limit=limit)
         return self._rows_to_subgraph(rows)
@@ -740,7 +751,8 @@ class GraphStore:
             "MATCH (a:Article)-[:HAS_CHUNK]->(c:Chunk)-[:MENTIONS]->(e:Entity) "
             "WHERE e.name = $name "
             "RETURN a.article_id AS article_id, a.title AS title, "
-            "c.chunk_id AS chunk_id, e.name AS entity, e.type AS entity_type "
+            "c.chunk_id AS chunk_id, c.text AS chunk_text, "
+            "e.name AS entity, e.type AS entity_type "
             "ORDER BY c.chunk_id LIMIT $limit",
             name=normalized, limit=limit)
         return self._rows_to_subgraph(rows)

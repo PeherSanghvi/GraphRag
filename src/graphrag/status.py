@@ -12,40 +12,28 @@ CHUNK_COMMAND = "python scripts/build_chunks.py"
 INGEST_COMMAND = ("python scripts/ingest_graph.py "
                   "--strategies fixed sentence --skip-similar")
 INGEST_SEMANTIC_COMMAND = "python scripts/ingest_graph.py --strategies semantic"
-EVALUATION_COMMAND = "python scripts/run_evaluation.py --manual-10"
+EVALUATION_COMMAND = ("python scripts/run_evaluation.py "
+                      "--limit 200 --generate-limit 25")
 DOCKER_COMMAND = "docker compose up -d"
 APP_COMMAND = "streamlit run app.py"
 
 PAGE_GUIDE = {
     "Research Assistant": (
         "Ask a biomedical question here. The app searches the research "
-        "papers, follows graph connections, and answers with citations. "
-        "Needs: chunks ingested into Neo4j + an LLM (Ollama or OpenAI)."),
+        "papers, follows graph connections, and answers with citations."),
     "Knowledge Graph": (
         "See the graph itself: papers, text chunks and medical entities "
-        "connected together. Search an entity (e.g. diabetes) to explore. "
-        "Empty until ingestion has run."),
-    "Research Library": (
-        "Browse and search the downloaded PubMed abstracts. This page works "
-        "as soon as the dataset is downloaded — no graph needed."),
+        "connected together. Search an entity (e.g. diabetes) to explore."),
     "Semantic Chunking": (
         "Compare the 3 ways abstracts are split into chunks: fixed, "
         "sentence and semantic, with the t-SNE cluster plot."),
     "Model Evaluation": (
-        "Quality scores (Recall@5/10, MRR, ROUGE-L, BERTScore). Shows "
-        "'Not evaluated' until the evaluation script has run — scores are "
-        "never made up."),
-    "RAG Comparison": (
-        "Same question, two answers side by side: Traditional RAG (vector "
-        "search only) vs GraphRAG (vector search + graph expansion)."),
-    "Configuration": (
-        "Settings and health checks: Neo4j connection, APOC/GDS plugins, "
-        "LLM provider, top-k and graph options. Check here first if "
-        "something looks wrong."),
+        "Quality scores (Recall@5/10, MRR, ROUGE-L, BERTScore) from the "
+        "PubMedQA-context evaluation. Scores are never made up."),
 }
 
 HOW_TO_USE = [
-    ("1. Start Neo4j", f"{DOCKER_COMMAND}  (then check Configuration page: connected, APOC+GDS true)"),
+    ("1. Start Neo4j", f"{DOCKER_COMMAND}  (sidebar footer shows connection status)"),
     ("2. Download papers", DOWNLOAD_COMMAND),
     ("3. Build chunks", CHUNK_COMMAND),
     ("4. Ingest into the graph", INGEST_COMMAND),
@@ -64,7 +52,7 @@ def setup_status(article_count: int, stats: dict | None) -> dict:
     if not article_count:
         return {"stage": "no_articles", "ready": False,
                 "title": "Step 1 pending: no papers downloaded yet",
-                "message": ("The Research Library is empty because the dataset "
+                "message": ("The corpus is empty because the dataset "
                             "has not been downloaded on this machine yet. "
                             "Nothing is broken — run the download, then build "
                             "chunks and ingest them."),

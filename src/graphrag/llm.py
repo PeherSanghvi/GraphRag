@@ -116,6 +116,64 @@ class LLMClient:
                 "treating this as a generation failure, not a grounded answer.")
         return text.strip()
 
+
+    def stream_complete(self, system: str, user: str, timeout: int = 180):
+        """Yield answer tokens as they arrive (perceived speed in the UI).
+        Ollama: /api/chat with stream=True (NDJSON lines). OpenAI: SDK
+        streaming. Raises LLMUnavailable on failure, like complete()."""
+        if not system.strip() or not user.strip():
+            raise ValueError("system/user prompt must be non-empty")
+        s = self.settings
+        if s.llm_provider == "openai":
+            if not s.openai_api_key:
+                raise LLMUnavailable("OPENAI_API_KEY not set; add it via .env (never commit it)")
+            try:
+                from openai import OpenAI
+                client = OpenAI(api_key=s.openai_api_key, timeout=timeout,
+                                base_url=os.getenv("OPENAI_BASE_URL") or None)
+                stream = client.chat.completions.create(
+                    model=s.openai_model, temperature=s.llm_temperature,
+                    max_tokens=s.ollama_num_predict, stream=True,
+                    messages=[{"role": "system", "content": system},
+                              {"role": "user", "content": user}])
+                for part in stream:
+                    delta = part.choices[0].delta.content if part.choices else None
+                    if delta:
+                        yield delta
+            except LLMUnavailable:
+                raise
+            except Exception as e:
+                raise LLMUnavailable(f"OpenAI request failed: {e}") from e
+            return
+        if s.llm_provider != "ollama":
+            raise LLMUnavailable(f"unknown LLM_PROVIDER {s.llm_provider!r}")
+        payload = json.dumps({"model": s.ollama_model, "stream": True,
+                              "keep_alive": "30m",
+                              "options": {"temperature": s.llm_temperature,
+                                          "num_predict": s.ollama_num_predict,
+                                          "num_ctx": 4096},
+                              "messages": [{"role": "system", "content": system},
+                                           {"role": "user", "content": user}]}).encode()
+        req = urllib.request.Request(s.ollama_base_url.rstrip("/") + "/api/chat",
+                                     data=payload,
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                for line in r:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    data = json.loads(line.decode())
+                    piece = data.get("message", {}).get("content", "")
+                    if piece:
+                        yield piece
+                    if data.get("done"):
+                        break
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+            raise LLMUnavailable(
+                f"Ollama streaming failed at {s.ollama_base_url} ({e}). "
+                f"Start it with: ollama serve && ollama pull {s.ollama_model}") from e
+
     def _openai(self, system, user, timeout):
         s = self.settings
         if not s.openai_api_key:
@@ -130,7 +188,8 @@ class LLMClient:
             client = OpenAI(api_key=s.openai_api_key, timeout=timeout,
                             base_url=os.getenv("OPENAI_BASE_URL") or None)
             resp = client.chat.completions.create(
-                model=s.openai_model, temperature=0,
+                model=s.openai_model, temperature=s.llm_temperature,
+                max_tokens=s.ollama_num_predict,
                 messages=[{"role": "system", "content": system},
                           {"role": "user", "content": user}])
             if not resp.choices:
@@ -144,7 +203,10 @@ class LLMClient:
     def _ollama(self, system, user, timeout):
         s = self.settings
         payload = json.dumps({"model": s.ollama_model, "stream": False,
-                              "options": {"temperature": 0},
+                              "keep_alive": "30m",
+                              "options": {"temperature": s.llm_temperature,
+                                          "num_predict": s.ollama_num_predict,
+                                          "num_ctx": 4096},
                               "messages": [{"role": "system", "content": system},
                                            {"role": "user", "content": user}]}).encode()
         req = urllib.request.Request(s.ollama_base_url.rstrip("/") + "/api/chat",

@@ -297,11 +297,19 @@ def test_dedup_merges_vector_and_graph_evidence_without_mutation():
 def test_generate_insufficient_evidence_and_citations(embedder):
     llm = FakeLLM()
     pipe = RAGPipeline(embedder=embedder, graph=FakeRetrievalGraph(), llm=llm)
-    weak = [RetrievedChunk("c9", "a9", "irrelevant", score=0.02,
-                           combined_score=0.02)]
-    result = pipe.generate("q?", weak)
+    nothing = [RetrievedChunk("c9", "a9", "irrelevant", score=0.01,
+                              combined_score=0.01)]
+    result = pipe.generate("q?", nothing)
     assert result["insufficient_evidence"] and not result["grounded"]
-    assert llm.calls == []  # LLM not called on weak evidence
+    assert llm.calls == []  # LLM not called when retrieval found nothing
+    # Modest-but-real evidence (old 0.10 cut-off refused these): answer with
+    # a weak-evidence flag instead of refusing (2026-12-19).
+    modest = [RetrievedChunk("c8", "a8", "some evidence", score=0.05,
+                             combined_score=0.05)]
+    modest_result = pipe.generate("q?", modest)
+    assert not modest_result["insufficient_evidence"]
+    assert modest_result["weak_evidence"] is True
+    assert llm.calls  # LLM was called
     strong = [RetrievedChunk("c0", "sp_hash", "evidence", score=0.9,
                              combined_score=0.9)]
     ok = pipe.generate("q?", strong)
@@ -314,7 +322,7 @@ def test_generate_insufficient_evidence_and_citations(embedder):
     bad = pipe.generate("q?", strong)
     assert not bad["grounded"] and bad["invalid_citations"] == ["invented_id"]
     system, user = pipe.build_prompt("q?", strong)
-    assert "long answer" not in user and "[c0]" in user
+    assert "long answer" not in user and "[1] evidence" in user
 
 
 def test_answer_toggles_and_latency(embedder):
