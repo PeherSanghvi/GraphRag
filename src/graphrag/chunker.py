@@ -1,11 +1,23 @@
-"""Three chunking strategies. Every chunk: article_id, chunk_id, text, strategy."""
+"""Three chunking strategies. Every chunk: article_id, chunk_id, text,
+strategy, token_count, plus provenance (chunk_index, sentence_indices,
+cluster_id for semantic). Chunk IDs are stable: article_id::strategy::index.
+
+Audit fixes (2026-12-19): token_count recorded on every chunk (backward
+compatible, recomputed from text); max_tokens validated; semantic chunking
+now splits a single over-long sentence by tokens instead of silently
+emitting a chunk over the limit, and validates embedder output count/dim.
+"""
 from __future__ import annotations
 import re
 from dataclasses import dataclass, asdict
 from typing import Sequence
-from .embeddings import Embedder, cosine_similarity
+from .embeddings import Embedder, cosine_similarity, validate_embeddings
 
 STRATEGIES = ("fixed", "sentence", "semantic")
+# Sentence boundary: terminal punctuation + space + capital/digit/paren.
+# Known limitation (kept deliberately, avoids splitting "e.g. metformin" /
+# "U.S. patients"): a sentence starting lowercase is merged with the previous
+# one. No text is ever lost either way; completeness is unit-tested.
 _SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(])")
 
 def tokenize(text: str) -> list[str]:
@@ -17,6 +29,10 @@ def split_sentences(text: str) -> list[str]:
         return []
     return [s.strip() for s in _SENT.split(text) if s.strip()]
 
+def _check_max_tokens(max_tokens: int) -> None:
+    if not isinstance(max_tokens, int) or max_tokens <= 0:
+        raise ValueError(f"max_tokens must be a positive int, got {max_tokens!r}")
+
 @dataclass
 class Chunk:
     article_id: str
@@ -26,6 +42,11 @@ class Chunk:
     chunk_index: int = 0
     sentence_indices: tuple[int, ...] = ()
     cluster_id: int | None = None
+    token_count: int = 0
+    def __post_init__(self):
+        # Always truthful, including for chunks rebuilt from old JSONL that
+        # predates the token_count field.
+        self.token_count = len(tokenize(self.text))
     def to_dict(self) -> dict:
         d = asdict(self); d["sentence_indices"] = list(self.sentence_indices); return d
 
@@ -34,13 +55,19 @@ def _mk(article_id, strategy, i, text, sent_idx=(), cluster=None) -> Chunk:
                  strategy, i, tuple(sent_idx), cluster)
 
 def fixed_token_chunks(article_id: str, text: str, max_tokens: int = 100) -> list[Chunk]:
-    """100 tokens/chunk, no overlap."""
+    """Exactly max_tokens tokens/chunk, no overlap, no text loss; only the
+    final chunk may be shorter."""
+    _check_max_tokens(max_tokens)
     toks = tokenize(text)
     return [_mk(article_id, "fixed", i // max_tokens, " ".join(toks[i:i + max_tokens]))
             for i in range(0, len(toks), max_tokens)] if toks else []
 
 def sentence_boundary_chunks(article_id: str, text: str, max_tokens: int = 100) -> list[Chunk]:
-    """Merge complete sentences within token limit; over-long sentence split by tokens."""
+    """Merge complete sentences in original order within the token limit.
+    A single sentence over the limit is split by tokens into consecutive
+    pieces, each tagged with that sentence's index (explicit, never dropped
+    or truncated)."""
+    _check_max_tokens(max_tokens)
     sents = split_sentences(text)
     chunks: list[Chunk] = []
     cur: list[str] = []; cur_idx: list[int] = []; cur_len = 0
@@ -64,16 +91,21 @@ def sentence_boundary_chunks(article_id: str, text: str, max_tokens: int = 100) 
 
 def _cluster_labels(embeddings: list[list[float]], n_clusters: int) -> list[int]:
     """HDBSCAN if available, else sklearn Agglomerative, else pure-python greedy
-    agglomerative (cosine) so core logic stays testable without heavy deps."""
+    agglomerative (cosine) so core logic stays testable without heavy deps.
+    Every input gets a label: HDBSCAN noise (-1) becomes singleton clusters,
+    never dropped sentences."""
+    if n_clusters <= 0:
+        raise ValueError(f"n_clusters must be positive, got {n_clusters}")
+    if not embeddings:
+        return []
     if len(embeddings) <= n_clusters:
         return list(range(len(embeddings)))
     try:
         import hdbscan  # type: ignore
         labels = hdbscan.HDBSCAN(min_cluster_size=2, metric="cosine").fit_predict(embeddings)
         labels = [int(x) for x in labels]
-        if all(x == -1 for x in labels):
-            raise ValueError("all noise")
-        # noise points (-1) become singleton clusters, never dropped
+        if len(labels) != len(embeddings) or all(x == -1 for x in labels):
+            raise ValueError("unusable HDBSCAN labels")
         nxt = max(labels) + 1
         out = []
         for x in labels:
@@ -112,36 +144,52 @@ def _cluster_labels(embeddings: list[list[float]], n_clusters: int) -> list[int]
 
 def semantic_chunks(article_id: str, text: str, embedder: Embedder,
                     max_tokens: int = 100) -> list[Chunk]:
-    """Embed sentences, cluster semantically, emit chunks in original sentence order.
-    Short abstracts (<=2 sentences or <=max_tokens) become a single chunk."""
+    """Embed sentences (384-d MiniLM), cluster semantically
+    (HDBSCAN/agglomerative), emit chunks ordered by each cluster's first
+    sentence, sentences in original order within a cluster. Every sentence
+    appears exactly once across chunks (over-long sentences are token-split
+    into pieces sharing their sentence index + cluster_id). Short abstracts
+    (<=2 sentences or <=max_tokens) become a single chunk, cluster_id 0."""
+    _check_max_tokens(max_tokens)
     sents = split_sentences(text)
     if not sents:
         return []
     if len(sents) <= 2 or len(tokenize(text)) <= max_tokens:
         return [_mk(article_id, "semantic", 0, " ".join(sents), range(len(sents)), 0)]
-    embeddings = embedder.encode(sents)
+    embeddings = [list(e) for e in embedder.encode(sents)]
+    validate_embeddings(embeddings, expected_count=len(sents),
+                        context="semantic chunking embedder")
     n_clusters = max(2, min(len(sents), round(len(tokenize(text)) / max_tokens)))
-    labels = _cluster_labels([list(e) for e in embeddings], n_clusters)
+    labels = _cluster_labels(embeddings, n_clusters)
+    if len(labels) != len(sents):
+        raise RuntimeError(f"clustering returned {len(labels)} labels for "
+                           f"{len(sents)} sentences")
     groups: dict[int, list[int]] = {}
     for idx, lab in enumerate(labels):
         groups.setdefault(lab, []).append(idx)
-    # order clusters by first sentence occurrence; sentences keep original order
     ordered = sorted(groups.items(), key=lambda kv: min(kv[1]))
-    chunks = []
+    chunks: list[Chunk] = []
     for cluster_id, idxs in ordered:
-        idxs = sorted(idxs)
-        # split an over-long cluster at sentence boundaries to respect token budget
         cur: list[int] = []; cur_len = 0
-        for i in idxs:
-            n = len(tokenize(sents[i]))
-            if cur and cur_len + n > max_tokens:
+        def flush(idxs_to_flush: list[int]):
+            if idxs_to_flush:
                 chunks.append(_mk(article_id, "semantic", len(chunks),
-                                  " ".join(sents[k] for k in cur), cur, cluster_id))
-                cur, cur_len = [], 0
+                                  " ".join(sents[k] for k in idxs_to_flush),
+                                  idxs_to_flush, cluster_id))
+        for i in sorted(idxs):
+            n = len(tokenize(sents[i]))
+            if n > max_tokens:
+                # Explicit handling: token-split the over-long sentence,
+                # preserving its sentence index and cluster provenance.
+                flush(cur); cur, cur_len = [], 0
+                for piece in fixed_token_chunks(article_id, sents[i], max_tokens):
+                    chunks.append(_mk(article_id, "semantic", len(chunks),
+                                      piece.text, (i,), cluster_id))
+                continue
+            if cur and cur_len + n > max_tokens:
+                flush(cur); cur, cur_len = [], 0
             cur.append(i); cur_len += n
-        if cur:
-            chunks.append(_mk(article_id, "semantic", len(chunks),
-                              " ".join(sents[k] for k in cur), cur, cluster_id))
+        flush(cur)
     return chunks
 
 def chunk_article(article: dict, strategy: str, embedder: Embedder | None = None,
@@ -159,10 +207,12 @@ def chunk_article(article: dict, strategy: str, embedder: Embedder | None = None
     raise ValueError(f"unknown strategy {strategy!r}; expected {STRATEGIES}")
 
 def chunk_stats(chunks: Sequence[Chunk]) -> dict:
-    lens = [len(tokenize(c.text)) for c in chunks]
+    lens = [c.token_count or len(tokenize(c.text)) for c in chunks]
     return {"chunk_count": len(chunks),
             "avg_chunk_tokens": round(sum(lens) / len(lens), 2) if lens else 0,
             "min_chunk_tokens": min(lens) if lens else 0,
             "max_chunk_tokens": max(lens) if lens else 0,
             "unique_chunk_ids": len({c.chunk_id for c in chunks}),
-            "articles": len({c.article_id for c in chunks})}
+            "duplicate_chunk_ids": len(chunks) - len({c.chunk_id for c in chunks}),
+            "articles": len({c.article_id for c in chunks}),
+            "strategies": sorted({c.strategy for c in chunks})}

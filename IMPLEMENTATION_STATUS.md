@@ -64,3 +64,18 @@ ingest_graph → run_evaluation --manual-10 → run_evaluation → streamlit run
   ingestion, driver connections closed properly. Tests: 30 passed, 2 skipped.
 - Still pending on peher's machine: ingestion run + counts, LLM choice/run,
   manual-10, full evaluation, dataset-alternative decision.
+
+## Update — 19 Dec 2026 (full QA audit)
+- Live on peher's machine (OpenCode report): ingestion done for fixed+sentence
+  — 6,000 articles, 28,285 chunks (13,631 + 14,654), 87,243 entities, 603,251
+  relationships, green banner, Knowledge Graph canvas, cited answer in 52.63 s
+  (Ollama llama3.2:3b-fast). Semantic ingestion, SEMANTIC_SIMILAR edges,
+  evaluation still pending there.
+- 6,000 vs PDF 5,000: no code default produces 6,000; explicit override or
+  Neo4j MERGE accumulation. Validation/provenance added; rebuild to 5,000
+  needs peher approval + backup (see reports/final-audit/).
+- Audit fixes across data/chunker/entities/embeddings/graph/retrieval/LLM/
+  evaluation/optimization/UI; tests 30/2 → **141 passed, 6 skipped**.
+- Still BLOCKED (her machine only): semantic + similar ingestion, manual-10,
+  A-D evaluation + real matched N, BERTScore/GDS live, screenshots/AppTest,
+  dataset-alternative decision. Project NOT marked complete.

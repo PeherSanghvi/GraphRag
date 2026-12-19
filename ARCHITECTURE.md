@@ -43,3 +43,16 @@ and reading actual answers (RAG Comparison page / manual-10 table).
 ## Security
 Parameterized Cypher only; secrets only via `.env` (git-ignored, never displayed
 in UI); input validation on questions/top-k; retrieved text treated as untrusted.
+
+## Audit decisions (19 Dec 2026)
+- **Validation over assumption:** corpus manifest + `validate_corpus()`,
+  graph `validate_graph()` integrity report, honest match report with real N.
+- **Scores are genuine:** vector score = recomputed cosine; graph-expanded
+  chunks carry real cosine + shared-entity bonus (previously 0, dead code);
+  weak evidence (<0.10) refuses instead of hallucinating; citations validated.
+- **Not evaluated ≠ zero:** missing strategy/evaluation yields None metrics
+  end-to-end, UI renders gaps, never 0.
+- **Bounded similarity:** SEMANTIC_SIMILAR same-strategy, canonical direction,
+  NumPy-blocked with size guard + prune; numpy import subprocess-probed.
+- **Entity identity:** lowercase canonical name is the MERGE key; display_name
+  preserves case; filtering is pure/testable without SciSpacy.

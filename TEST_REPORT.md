@@ -40,3 +40,14 @@ status, OpenAI status without key leakage, retrieval defaulting to all
 ingested strategies, no-chunk answer explaining ingestion.
 Live evidence (peher's machine, video): UI + Neo4j/APOC/GDS verified;
 ingestion/evaluation/LLM answers still pending there — not claimed here.
+
+## Update — 19 Dec 2026 (full QA audit)
+```bash
+.venv/bin/python -m pytest -q        # 141 passed, 6 skipped, 0 failed
+.venv/bin/python -m compileall -q app.py src scripts tests   # COMPILE_OK
+.venv/bin/python scripts/check_environment.py --quick        # exits 1 honestly in VM
+```
+New audit tests: test_audit_data.py (74), test_audit_pipeline.py (24),
+test_audit_ui.py (13 passed/4 env-skipped). Skips: live Neo4j/LLM and
+pyvis/plotly/numpy/Streamlit unavailable/broken in VM venv. See
+QA_AUDIT_CHECKLIST.md and reports/final-audit/final-test-report.md.

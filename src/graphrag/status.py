@@ -104,3 +104,159 @@ def setup_status(article_count: int, stats: dict | None) -> dict:
                         f"{relationships:,} relationships are in Neo4j. "
                         "Research Assistant and Knowledge Graph should work now."),
             "next_command": None}
+
+# --- Pure UI formatting / derivation helpers (audit additions) -------------
+# Kept here (no Streamlit import) so every number/label the UI shows is
+# unit-testable and derived only from real backend/result data.
+import csv as _csv
+import io as _io
+
+NOT_EVALUATED = "Not evaluated"
+EVAL_METRICS = [("Recall@5", "recall@5"), ("Recall@10", "recall@10"),
+                ("MRR", "mrr"), ("ROUGE-L", "rouge_l"),
+                ("BERTScore F1", "bertscore_f1")]
+# metric key -> True if higher is better (latency: lower is better)
+METRIC_HIGHER_BETTER = {"recall@5": True, "recall@10": True, "mrr": True,
+                        "rouge_l": True, "bertscore_f1": True,
+                        "retrieval_latency_s": False, "generation_latency_s": False}
+
+def fmt_count(value) -> str:
+    """12345 -> '12,345'; missing -> em dash (never a fabricated 0)."""
+    if value is None or value == "":
+        return "—"
+    try:
+        return f"{int(value):,}"
+    except (TypeError, ValueError):
+        return str(value)
+
+def fmt_score(value, digits: int = 4) -> str:
+    if value is None:
+        return NOT_EVALUATED
+    try:
+        return f"{float(value):.{digits}f}"
+    except (TypeError, ValueError):
+        return NOT_EVALUATED
+
+def fmt_seconds(value) -> str:
+    if value is None:
+        return "—"
+    try:
+        return f"{float(value):.2f}s"
+    except (TypeError, ValueError):
+        return "—"
+
+def evidence_origin(chunk: dict) -> str:
+    """Vector hit vs graph-expanded, from backend graph_distance/score."""
+    dist = chunk.get("graph_distance") or 0
+    if chunk.get("source") == "similar" or int(dist or 0) == 1:
+        return "Graph-expanded (semantic-similar edge)"
+    if dist and int(dist) > 0:
+        shared = chunk.get("shared_entities") or 0
+        return f"Graph-expanded (distance {dist}, {shared} shared entit" \
+               f"{'y' if shared == 1 else 'ies'})"
+    return "Vector search hit"
+
+def truncate(text: str, limit: int = 280) -> str:
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[:limit].rstrip() + "…"
+
+def filter_articles(articles: list[dict], query: str) -> list[dict]:
+    q = (query or "").strip().lower()
+    if not q:
+        return list(articles)
+    return [a for a in articles if q in " ".join(
+        str(a.get(k) or "") for k in ("article_id", "title", "abstract")).lower()]
+
+def paginate(items: list, page: int, per_page: int) -> tuple[list, int, int]:
+    """Returns (page_items, clamped_page, total_pages)."""
+    per_page = max(1, int(per_page))
+    total_pages = max(1, (len(items) + per_page - 1) // per_page)
+    page = min(max(0, int(page)), total_pages - 1)
+    return items[page * per_page:(page + 1) * per_page], page, total_pages
+
+def article_metadata(article: dict) -> dict:
+    """Honest metadata labels; missing source fields are said to be missing.
+    No PubMed link is ever constructed from a synthetic article_id."""
+    pubmed_id = article.get("pubmed_id") or article.get("pmid")
+    return {
+        "title": article.get("title") or "Title not provided by source dataset",
+        "pub_date": article.get("pub_date") or "Publication date not provided by source dataset",
+        "source": article.get("source") or "Source not recorded",
+        "sections": article.get("section_names") or "Section names not provided",
+        "pubmed_url": (f"https://pubmed.ncbi.nlm.nih.gov/{pubmed_id}/"
+                       if pubmed_id else None),
+    }
+
+def chunk_summary(chunks: list[dict]) -> dict:
+    """Totals from real chunk dicts (whitespace token count, as chunker)."""
+    lens = [len(str(c.get("text") or "").split()) for c in chunks]
+    return {"chunk_count": len(chunks), "total_tokens": sum(lens),
+            "avg_tokens": round(sum(lens) / len(lens), 2) if lens else 0,
+            "min_tokens": min(lens) if lens else 0,
+            "max_tokens": max(lens) if lens else 0}
+
+def eval_configs(aggregate) -> dict:
+    """Only dict-valued entries are configurations (tolerates metadata keys)."""
+    if not isinstance(aggregate, dict):
+        return {}
+    return {k: v for k, v in aggregate.items() if isinstance(v, dict)}
+
+def aggregate_from_rows(rows: list[dict]) -> dict:
+    """Aggregate real per-question rows (same means as evaluation.aggregate)."""
+    out = {}
+    for cfg in sorted({r.get("config") for r in rows if r.get("config")}):
+        sub = [r for r in rows if r.get("config") == cfg]
+        entry = {"n": len(sub)}
+        for key in ("recall@5", "recall@10", "mrr", "rouge_l",
+                    "bertscore_f1", "retrieval_latency_s"):
+            vals = [r[key] for r in sub if isinstance(r.get(key), (int, float))]
+            entry[key] = round(sum(vals) / len(vals), 4) if vals else None
+        out[cfg] = entry
+    return out
+
+def eval_row_status(rows: list[dict]) -> dict:
+    """Counts of incomplete rows; a missing answer/metric is not a 0 score."""
+    return {"total": len(rows),
+            "no_answer": sum(1 for r in rows if not r.get("answer")),
+            "missing_rouge_l": sum(1 for r in rows if r.get("rouge_l") is None),
+            "missing_bertscore": sum(1 for r in rows
+                                      if r.get("bertscore_f1") is None),
+            "no_retrieved": sum(1 for r in rows if not r.get("retrieved"))}
+
+def comparison_rows(traditional: dict | None, graphrag: dict | None) -> list[dict]:
+    """Absolute + % differences from real aggregate dicts only."""
+    rows = []
+    for key, higher in METRIC_HIGHER_BETTER.items():
+        trad = (traditional or {}).get(key)
+        graph = (graphrag or {}).get(key)
+        if not isinstance(trad, (int, float)) or not isinstance(graph, (int, float)):
+            rows.append({"metric": key, "traditional_rag": trad, "graphrag": graph,
+                         "abs_diff": None, "pct_diff": None, "verdict": "unavailable"})
+            continue
+        diff = round(graph - trad, 4)
+        pct = round(100.0 * diff / trad, 2) if trad != 0 else None
+        if diff == 0:
+            verdict = "no difference"
+        elif (diff > 0) == higher:
+            verdict = "improvement"
+        else:
+            verdict = "regression"
+        rows.append({"metric": key, "traditional_rag": trad, "graphrag": graph,
+                     "abs_diff": diff, "pct_diff": pct, "verdict": verdict})
+    return rows
+
+def rows_to_csv(rows: list[dict]) -> str:
+    if not rows:
+        return ""
+    fields: list[str] = []
+    for r in rows:
+        for k in r:
+            if k not in fields:
+                fields.append(k)
+    buf = _io.StringIO()
+    writer = _csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
+    writer.writeheader()
+    for r in rows:
+        writer.writerow({k: (", ".join(map(str, v)) if isinstance(v, list) else v)
+                         for k, v in r.items()})
+    return buf.getvalue()

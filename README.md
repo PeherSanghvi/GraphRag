@@ -4,13 +4,18 @@ GraphRAG for Scientific Literature: semantic chunking + Neo4j knowledge graph +
 graph-enhanced retrieval over PubMed abstracts, with rigorous evaluation.
 Built from the project PDF (5 phases) and the master prompt (10 stages, 7-page UI).
 
-> **Honest status (18 Dec 2026):** UI verified live on peher's localhost:8501 —
-> 6,000 real abstracts in Research Library, Semantic Chunking + t-SNE working,
-> Neo4j connected with APOC+GDS. Graph ingestion and evaluation had not run yet
-> on her machine (Chunks/Entities/Relationships = 0), so answers said
-> "insufficient evidence". Unit tests: 30 passed, 2 integration skipped.
-> No metrics are claimed until evaluation actually runs.
-> See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> **Honest status (19 Dec 2026, after full QA audit):** UI verified live on
+> peher's localhost:8501 with graph ingested — 6,000 articles, 28,285 chunks
+> (13,631 fixed + 14,654 sentence; semantic not yet ingested), 87,243 entities,
+> 603,251 relationships, green "Graph is ready" banner, cited Research
+> Assistant answer (Ollama `llama3.2:3b-fast`). Audit fixed data validation
+> (6,000 vs PDF 5,000 deviation explained, not silently rebuilt), chunking,
+> entity filtering, graph integrity/idempotency, retrieval scoring, honest
+> resumable evaluation, and all 7 UI pages. Tests: **141 passed, 6 skipped**.
+> Evaluation has NOT run yet — no metrics are claimed. See
+> [QA_AUDIT_CHECKLIST.md](QA_AUDIT_CHECKLIST.md),
+> [reports/final-audit/](reports/final-audit/remaining-limitations.md) and
+> [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## Architecture
 ```
@@ -62,11 +67,15 @@ not a broken app: run the ingest command below, then refresh.
 ```bash
 git pull
 docker compose up -d
-python scripts/ingest_graph.py --strategies fixed sentence --skip-similar
-streamlit run app.py            # http://localhost:8501, then refresh the page
-# later, when semantic chunks are built:
-python scripts/ingest_graph.py --strategies semantic
+python scripts/check_environment.py
+python scripts/download_data.py --validate-only   # corpus count/provenance check
+python scripts/ingest_graph.py --validate-only    # graph integrity + counts
+python scripts/ingest_graph.py --strategies semantic --skip-similar
+python scripts/ingest_graph.py --strategies semantic --replace-similar
 python scripts/run_evaluation.py --manual-10
+python scripts/run_evaluation.py --limit 200 --no-generate
+python scripts/run_evaluation.py --limit 200
+streamlit run app.py            # http://localhost:8501, then refresh the page
 ```
 
 ## Run the pipeline
@@ -82,7 +91,7 @@ pytest -q                                              # unit tests; integration
 ```
 
 ## LLM options
-- **Ollama (local, free):** `ollama serve && ollama pull llama3.1`, keep
+- **Ollama (local, free):** `ollama serve && ollama pull llama3.1` (peher's machine: `llama3.2:3b-fast`, set `OLLAMA_MODEL` to match `ollama list` exactly), keep
   `LLM_PROVIDER=ollama` in `.env`.
 - **OpenAI:** set `LLM_PROVIDER=openai` and `OPENAI_API_KEY` in `.env` (never commit it).
 - **TGI:** OpenAI-compatible endpoint — point the OpenAI client base URL at it.

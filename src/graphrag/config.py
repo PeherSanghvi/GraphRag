@@ -47,6 +47,15 @@ class Settings:
             errs.append("top_k must be 1..50")
         if not (0 < self.similarity_threshold <= 1):
             errs.append("similarity_threshold must be (0,1]")
+        # corpus_size default 5000 is the PDF spec; an explicit override is
+        # allowed but must be positive (see data.DEFAULT_CORPUS_SIZE).
+        if self.corpus_size <= 0:
+            errs.append(f"corpus_size must be positive, got {self.corpus_size}")
+        if self.chunk_token_limit <= 0:
+            errs.append(f"chunk_token_limit must be positive, got {self.chunk_token_limit}")
+        if self.embedding_dim != 384:
+            errs.append(f"embedding_dim must be 384 for all-MiniLM-L6-v2, "
+                        f"got {self.embedding_dim}")
         return errs
 
     def public_dict(self) -> dict:
