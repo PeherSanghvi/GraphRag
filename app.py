@@ -80,6 +80,43 @@ section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {
 section[data-testid="stSidebar"] .stButton>button[kind="primary"]:hover,
 section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"]:hover {
   background:#0AA79B !important; color:#FFFFFF !important;}
+/* Sidebar polish: brand, group labels, alignment, active indicator.
+   Specific classes + !important so Streamlit defaults cannot win. */
+section[data-testid="stSidebar"] .block-container,
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {padding-top:1.4rem;}
+.sidebar-brand {padding:.2rem .2rem .9rem .2rem; border-bottom:1px solid #22385A;
+  margin-bottom:.4rem;}
+.sidebar-title {color:#FFFFFF !important; font-size:1.45rem; font-weight:800;
+  letter-spacing:.01em; line-height:1.15;}
+.sidebar-subtitle {color:#55D6BE !important; font-size:.86rem; font-weight:600;
+  margin-top:.18rem;}
+.sidebar-group {color:#8FA6C4 !important; font-size:.72rem; font-weight:700;
+  letter-spacing:.14em; text-transform:uppercase; margin:1.05rem .2rem .45rem .2rem;}
+/* Uniform full-width nav: Streamlit wraps each button in element
+   containers that shrink to text width (live screenshot 2026-12-19:
+   ragged right edge, every inactive button a different width), so the
+   containers themselves must be forced to full sidebar width too. */
+section[data-testid="stSidebar"] [data-testid="stElementContainer"]:has(.stButton),
+section[data-testid="stSidebar"] .stButton {
+  width:100% !important; max-width:100% !important; display:block !important;
+  box-sizing:border-box !important;}
+section[data-testid="stSidebar"] .stButton {margin-bottom:.42rem;}
+section[data-testid="stSidebar"] .stButton>button,
+section[data-testid="stSidebar"] button[data-testid^="stBaseButton-"] {
+  width:100% !important; max-width:100% !important; display:flex !important;
+  box-sizing:border-box !important; justify-content:flex-start !important;
+  align-items:center !important; min-height:2.55rem; height:2.55rem;
+  padding:.45rem .8rem !important; font-size:.95rem; font-weight:600;
+  white-space:nowrap; transition:background .15s ease,
+  border-color .15s ease, transform .15s ease;}
+section[data-testid="stSidebar"] .stButton>button p {text-align:left !important;
+  margin:0 !important;}
+section[data-testid="stSidebar"] .stButton>button:hover {transform:translateX(2px);}
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {
+  box-shadow:inset 4px 0 0 #55D6BE, 0 4px 14px rgba(8,127,121,.35) !important;}
+.sidebar-stats {color:#B9CBE0 !important; font-size:.82rem; line-height:1.5;
+  border-top:1px solid #22385A; margin-top:1rem; padding-top:.8rem;}
+.sidebar-stats * {color:#B9CBE0 !important;}
 .card {background:#FFFFFF; border:1px solid #E0E6EF; border-radius:16px;
   padding:1.1rem 1.25rem; box-shadow:0 2px 10px rgba(16,29,49,.06);
   margin-bottom:1rem; overflow-wrap:anywhere;}
@@ -360,13 +397,13 @@ def _go_to(page):
 
 def sidebar():
     with st.sidebar:
-        st.markdown("## GraphRAG")
-        st.markdown("<span style='color:#55D6BE'>Research Intelligence</span>",
-                    unsafe_allow_html=True)
+        st.markdown(
+            "<div class='sidebar-brand'><div class='sidebar-title'>GraphRAG</div>"
+            "<div class='sidebar-subtitle'>Research Intelligence</div></div>",
+            unsafe_allow_html=True)
         for group, pages in GROUPS:
-            st.markdown(
-                f"<div style='color:#738399;font-size:.75rem;margin-top:1rem'>"
-                f"{esc(group)}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='sidebar-group'>{esc(group)}</div>",
+                        unsafe_allow_html=True)
             for page in pages:
                 active = st.session_state.page == page
                 st.button(("● " if active else "○ ") + page, key=f"nav_{page}",
@@ -375,13 +412,14 @@ def sidebar():
                           help=PAGE_GUIDE[page],
                           on_click=_go_to, args=(page,))
         stats = graph_stats()
-        st.markdown("---")
         if stats is None:
-            st.caption("Neo4j: not reachable — see Configuration.")
+            stats_text = "Neo4j: not reachable — see Configuration."
         else:
-            st.caption(f"Neo4j: {fmt_count(stats.get('chunks'))} chunks · "
-                       f"{fmt_count(stats.get('entities'))} entities · "
-                       f"{fmt_count(stats.get('relationships'))} relationships")
+            stats_text = (f"Neo4j · {fmt_count(stats.get('chunks'))} chunks<br>"
+                          f"{fmt_count(stats.get('entities'))} entities · "
+                          f"{fmt_count(stats.get('relationships'))} relationships")
+        st.markdown(f"<div class='sidebar-stats'>{stats_text}</div>",
+                    unsafe_allow_html=True)
 
 
 def show_graph(nodes, edges, max_nodes=120, search=""):
@@ -414,7 +452,11 @@ def show_graph(nodes, edges, max_nodes=120, search=""):
     return graph
 
 
-def evidence_cards(chunks, key_prefix="ev"):
+def evidence_cards(chunks, key_prefix="ev", nested=False):
+    """Evidence chunk cards. nested=True renders plain bordered cards with
+    no expander — required inside the session-history expander, because
+    Streamlit forbids expanders nested inside other expanders (live crash
+    2026-12-19)."""
     if not chunks:
         st.info("No evidence chunks were retrieved for this question.")
         return
@@ -423,7 +465,12 @@ def evidence_cards(chunks, key_prefix="ev"):
                  f"combined {fmt_score(chunk.get('combined_score'), 3)} · "
                  f"vector {fmt_score(chunk.get('score'), 3)} · "
                  f"{chunk.get('chunk_id', 'unknown chunk')}")
-        with st.expander(label):
+        # Both branches render identical content; only the wrapper differs.
+        wrapper = (st.container(border=True) if nested
+                   else st.expander(label))
+        with wrapper:
+            if nested:
+                st.markdown(f"**{esc(label)}**")
             st.caption(f"Article `{chunk.get('article_id', 'unknown')}` · "
                        f"strategy `{chunk.get('strategy') or 'not recorded'}` · "
                        f"source {chunk.get('source') or 'vector'} · "
@@ -631,7 +678,7 @@ def page_assistant():
                              f"{entry.get('mode', '')} · "
                              f"{fmt_seconds(entry.get('elapsed_s'))}"):
                 answer_block(entry, heading="Answer")
-                evidence_cards(entry.get("chunks") or [], f"hist{i}")
+                evidence_cards(entry.get("chunks") or [], f"hist{i}", nested=True)
                 st.button("Show as current result", key=f"reopen_{i}",
                           on_click=lambda e=entry:
                           st.session_state.__setitem__("last_result", e))

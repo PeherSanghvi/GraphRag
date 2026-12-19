@@ -93,7 +93,7 @@ ingest_graph → run_evaluation --manual-10 → run_evaluation → streamlit run
   validation errors naming non-corpus sources + repair command, guarded
   graph reset (`ingest_graph.py --reset-graph --confirm-reset-graph`, graph
   data only, never .env/credentials), ingestion corpus-validation +
-  stale-chunk refusal. Tests: **158 passed, 6 skipped**.
+  stale-chunk refusal. Tests: **160 passed, 6 skipped**.
 - Live repair DONE on her machine 19 Dec 2026 (kept 5,000, removed 1,000
   pubmedqa/context preserved, validation ok); chunk rebuild then FAILED
   at semantic step (over-limit 345-token chunk from <=2-sentence shortcut,

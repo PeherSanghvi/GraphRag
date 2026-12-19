@@ -23,3 +23,13 @@ Abstracts 5,000 with graph counts 0 while Neo4j still held the stale
 setup_status now has a corpus_graph_mismatch stage naming both counts
 instead of presenting stale counts as current. Visual re-verification
 NOT_VERIFIED until she refreshes locally.
+
+## Update 2026-12-19 (nested-expander crash + sidebar polish)
+Live screenshot: session-history expander contained evidence-card expanders
+(StreamlitAPIException). Fixed via `evidence_cards(..., nested=True)`
+bordered-card mode; AST regression test audits all of app.py for nested
+expanders. Sidebar gained brand block, group labels, left-aligned nav,
+hover/active-indicator states within the palette. Tests: 160 passed,
+6 skipped. Visual verification pending peher's Streamlit restart — a
+running old process keeps serving old code; graph/data unchanged, no
+re-ingestion or evaluation needed for this fix.

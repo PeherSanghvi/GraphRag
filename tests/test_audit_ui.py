@@ -252,3 +252,59 @@ def test_sidebar_nav_css_readable_and_on_palette():
     assert 'color:#E6EEF7 !important' in css       # inactive: light text
     assert 'background:#087F79 !important' in css  # active: palette accent
     assert ':focus-visible' in css
+
+
+def test_no_nested_expanders_anywhere_in_app():
+    """Live crash 2026-12-19: session-history expander contained
+    evidence_cards(), which created expanders -> StreamlitAPIException.
+    AST guard: no expander inside an expander, directly or via a helper
+    call that is not explicitly in nested (expander-free) mode."""
+    import ast
+    tree = ast.parse((ROOT / "app.py").read_text())
+
+    def is_expander_with(node):
+        return (isinstance(node, ast.With) and any(
+            isinstance(item.context_expr, ast.Call)
+            and isinstance(item.context_expr.func, ast.Attribute)
+            and item.context_expr.func.attr == "expander"
+            for item in node.items))
+
+    def walk(node, inside_expander):
+        if is_expander_with(node):
+            assert not inside_expander, (
+                f"nested expander at line {node.lineno}")
+            inside_expander = True
+        if inside_expander and isinstance(node, ast.Call):
+            func = node.func
+            if isinstance(func, ast.Name) and func.id == "evidence_cards":
+                nested = any(kw.arg == "nested"
+                             and isinstance(kw.value, ast.Constant)
+                             and kw.value.value is True
+                             for kw in node.keywords)
+                assert nested, (
+                    f"evidence_cards inside expander without nested=True "
+                    f"at line {node.lineno}")
+        for child in ast.iter_child_nodes(node):
+            walk(child, inside_expander)
+
+    walk(tree, False)
+    source = (ROOT / "app.py").read_text()
+    assert "nested=True" in source  # history path uses expander-free mode
+    assert "st.container(border=True) if nested" in source
+
+
+def test_sidebar_polish_classes_and_states():
+    app = load_app()
+    for cls in ("sidebar-brand", "sidebar-title", "sidebar-subtitle",
+                "sidebar-group", "sidebar-stats"):
+        assert cls in app.CSS
+    assert "#55D6BE" in app.CSS          # subtitle / active indicator
+    assert "justify-content:flex-start" in app.CSS  # left-aligned nav
+    assert "box-shadow:inset 4px 0 0 #55D6BE" in app.CSS  # active marker
+    # Uniform full width: containers AND buttons forced to 100% (live
+    # screenshot: inactive buttons shrank to text width, ragged edge).
+    assert 'stElementContainer"]:has(.stButton)' in app.CSS
+    assert app.CSS.count("width:100% !important") >= 2
+    assert "height:2.55rem" in app.CSS  # consistent nav height
+    source = (ROOT / "app.py").read_text()
+    assert "sidebar-brand" in source.split("def sidebar")[1].split("def ")[0]
