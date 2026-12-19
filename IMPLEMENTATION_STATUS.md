@@ -73,7 +73,7 @@ ingest_graph → run_evaluation --manual-10 → run_evaluation → streamlit run
   evaluation still pending there.
 - 6,000 vs PDF 5,000: no code default produces 6,000; explicit override or
   Neo4j MERGE accumulation. Validation/provenance added; rebuild to 5,000
-  needs peher approval + backup (see reports/final-audit/).
+  needs peher approval + backup.
 - Audit fixes across data/chunker/entities/embeddings/graph/retrieval/LLM/
   evaluation/optimization/UI; tests 30/2 → **141 passed, 6 skipped**.
 - Still BLOCKED (her machine only): semantic + similar ingestion, manual-10,

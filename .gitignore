@@ -1,15 +1,34 @@
+# secrets / env
 .env
-.venv/
+.env.*
+!.env.example
+
+# python cache / junk
 __pycache__/
-*.pyc
+*.py[cod]
 .pytest_cache/
-data/raw/
-data/processed/*.jsonl
-data/chunks/*.jsonl
-results/*.jsonl
-*.log
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
 .DS_Store
-*.bin
-*.safetensors
+Thumbs.db
+*.log
+*.tmp
+
+# virtualenv / models / caches
+.venv/
+venv/
 models/
 .cache/
+
+# generated data / results (keep .gitkeep structure)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/chunks/*
+!data/chunks/.gitkeep
+results/*
+!results/.gitkeep
+*.bin
+*.safetensors

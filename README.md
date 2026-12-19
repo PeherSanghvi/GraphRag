@@ -126,6 +126,24 @@ score does not guarantee good answers — read per-question outputs.
 - **Slow answers:** local 3B model; answers stream, output capped at 350
   tokens, top-k default 4. Expect ~10–40 s per answer.
 
+## Project structure
+```
+app.py                  Streamlit UI (4 pages)
+src/graphrag/           backend: chunker, embeddings, entities, graph,
+                        rag_pipeline, evaluation, eval_context, optimization
+scripts/                download_data, build_chunks, ingest_graph,
+                        run_evaluation, repair_corpus, check_environment
+tests/                  pytest suite (167 passed, 6 skipped)
+notebooks/              evaluation.ipynb (reads real results/)
+data/ results/          generated locally, git-ignored (.gitkeep only)
+docker-compose.yml      Neo4j + APOC + GDS
+requirements.txt        pinned dependencies (+ requirements-dev.txt)
+README.md ARCHITECTURE.md IMPLEMENTATION_STATUS.md
+TEST_REPORT.md QA_AUDIT_CHECKLIST.md
+```
+Cleaned 19 Dec 2026: removed redundant audit report folder, stale
+checklist and placeholder folders; caches/junk are git-ignored.
+
 ## Repo hygiene
 `.env`, datasets, models and caches are git-ignored. Never commit secrets.
 

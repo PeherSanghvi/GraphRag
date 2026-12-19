@@ -50,7 +50,7 @@ ingestion/evaluation/LLM answers still pending there — not claimed here.
 New audit tests: test_audit_data.py (74), test_audit_pipeline.py (24),
 test_audit_ui.py (13 passed/4 env-skipped). Skips: live Neo4j/LLM and
 pyvis/plotly/numpy/Streamlit unavailable/broken in VM venv. See
-QA_AUDIT_CHECKLIST.md and reports/final-audit/final-test-report.md.
+QA_AUDIT_CHECKLIST.md.
 
 ## Update — 19 Dec 2026 (corpus repair)
 ```bash
