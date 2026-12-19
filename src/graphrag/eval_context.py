@@ -265,3 +265,4 @@ def evaluate_context(qa: list[dict], embedder, llm=None,
     result["pipeline"] = pipeline
     result["questions"] = questions
     return result
+

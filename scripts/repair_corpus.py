@@ -64,3 +64,4 @@ if __name__ == "__main__":
               f"{report['removed_path']}; backup at {report['backup_dir']}.")
         print("Next: rebuild chunks, reset the stale graph, re-ingest "
               "(exact commands in this script's header / README).")
+

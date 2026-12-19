@@ -598,3 +598,4 @@ def test_gds_rerank_applied_fallback_and_no_mutation():
         gds_rerank(FakeGDS({}), chunks, algorithm="bogus")
     with pytest.raises(ValueError):
         gds_rerank(FakeGDS({}), chunks, alpha=2.0)
+

@@ -25,3 +25,4 @@ ABSTRACT = ("Metformin improves glycemic control in type 2 diabetes. "
             "Cardiovascular outcomes were also monitored during the trial. "
             "Adverse events were mild and mostly gastrointestinal. "
             "The study concludes metformin remains first line therapy.")
+

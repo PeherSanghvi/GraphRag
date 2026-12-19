@@ -71,3 +71,4 @@ class Settings:
                 "top_k": self.top_k, "similarity_threshold": self.similarity_threshold}
 
 SETTINGS = Settings()
+

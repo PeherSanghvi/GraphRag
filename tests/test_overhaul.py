@@ -147,3 +147,4 @@ def test_generate_stream_yields_tokens_then_result():
 
 def test_default_top_k_is_fast():
     assert Settings().top_k == 4
+

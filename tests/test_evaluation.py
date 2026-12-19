@@ -52,3 +52,4 @@ def test_gds_rerank_fallback_without_gds():
               RetrievedChunk("c2", "a2", "t", combined_score=0.5)]
     assert [c.chunk_id for c in gds_rerank(BrokenGraph(), chunks)] == ["c1", "c2"]
     assert gds_rerank(BrokenGraph(), []) == []
+

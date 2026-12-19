@@ -54,3 +54,4 @@ def test_pipeline_retrieve_generate(embedder):
     assert result["grounded"] and result["sources"]
     empty = pipe.generate("q?", [])
     assert not empty["grounded"] and "Insufficient evidence" in empty["answer"]
+

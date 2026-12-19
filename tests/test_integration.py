@@ -29,3 +29,4 @@ def test_neo4j_vector_index_and_plugins():
 def test_llm_generation():
     from graphrag.llm import LLMClient
     assert LLMClient().complete("Reply briefly.", "Say OK.")
+

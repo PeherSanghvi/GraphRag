@@ -266,3 +266,4 @@ def rows_to_csv(rows: list[dict]) -> str:
         writer.writerow({k: (", ".join(map(str, v)) if isinstance(v, list) else v)
                          for k, v in r.items()})
     return buf.getvalue()
+

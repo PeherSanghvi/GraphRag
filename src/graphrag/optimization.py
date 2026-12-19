@@ -243,3 +243,4 @@ def gds_rerank(graph, chunks: list[RetrievedChunk], algorithm: str = "pagerank",
     """Back-compat wrapper returning only the (possibly re-ranked) chunks."""
     ranked, _status = gds_rerank_with_status(graph, chunks, algorithm, alpha)
     return ranked
+

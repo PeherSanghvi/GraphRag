@@ -25,3 +25,4 @@ def test_dedup_sample_stats_overlap():
     assert stats["article_count"] == 10 and stats["missing_title"] == 10
     report = overlap_report(arts, [{"pubid": "999", "context": "not present " * 30}])
     assert report["id_overlap"] == 0  # scientific_papers has no PMID
+

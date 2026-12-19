@@ -150,3 +150,4 @@ class SciSpacyExtractor:
         return [entities_from_spans((ent.text, ent.label_ or "ENTITY")
                                     for ent in doc.ents)
                 for doc in nlp.pipe(texts, batch_size=32)]
+

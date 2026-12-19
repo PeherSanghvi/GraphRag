@@ -52,3 +52,4 @@ if __name__ == "__main__":
     if stats.get("overlap", {}).get("id_overlap", 0) == 0:
         print("\nWARNING: 0 ID overlap (scientific_papers has no PMID). "
               "See IMPLEMENTATION_STATUS.md before evaluation.")
+

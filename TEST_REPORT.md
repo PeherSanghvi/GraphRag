@@ -60,3 +60,4 @@ New: test_repair_corpus.py (12) — mixed-source dry-run/apply/idempotent/
 refusals, validation root-cause message, stale-chunk detection, graph-reset
 confirmation guard (fake Cypher), repair CLI dry-run→apply. Live repair/
 rebuild on peher's machine still pending — not claimed here.
+

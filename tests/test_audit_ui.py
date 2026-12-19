@@ -323,3 +323,4 @@ def test_ui_decluttered_no_metric_cards_or_refresh():
     # Streaming answers + cached pipeline (speed overhaul).
     assert "generate_stream" in source
     assert "_cache_resource" in source
+

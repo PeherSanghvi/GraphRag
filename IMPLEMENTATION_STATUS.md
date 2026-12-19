@@ -125,3 +125,4 @@ ingest_graph → run_evaluation --manual-10 → run_evaluation → streamlit run
   run_evaluation.py): 1,000 contexts indexed, A-D configs, retrieval N and
   generation N separate, resumable, real scores. Live run + screenshots
   NOT_VERIFIED until peher runs it. Tests: 167 passed, 6 skipped.
+

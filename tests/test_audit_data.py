@@ -411,3 +411,4 @@ def test_cosine_similarity_mismatch_and_zero():
     assert cosine_similarity([0.0, 0.0], [1.0, 0.0]) == 0.0
     with pytest.raises(ValueError, match="length mismatch"):
         cosine_similarity([1.0], [1.0, 2.0])
+

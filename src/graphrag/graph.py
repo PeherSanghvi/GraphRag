@@ -782,3 +782,4 @@ class GraphStore:
             "RETURN e.name AS name, e.type AS type, count(DISTINCT c) AS mentions "
             "ORDER BY mentions DESC, name ASC LIMIT $limit",
             term=term, limit=limit)
+

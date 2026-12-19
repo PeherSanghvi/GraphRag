@@ -234,3 +234,4 @@ class LLMClient:
                 f"Ollama unreachable at {s.ollama_base_url} ({e}). "
                 f"Start it with: ollama serve && ollama pull {s.ollama_model}") from e
         return data.get("message", {}).get("content", "")
+

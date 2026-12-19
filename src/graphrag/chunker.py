@@ -229,3 +229,4 @@ def chunk_stats(chunks: Sequence[Chunk]) -> dict:
             "duplicate_chunk_ids": len(chunks) - len({c.chunk_id for c in chunks}),
             "articles": len({c.article_id for c in chunks}),
             "strategies": sorted({c.strategy for c in chunks})}
+

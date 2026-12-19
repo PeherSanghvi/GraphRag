@@ -100,3 +100,4 @@ def test_corpus_graph_mismatch_stage():
     ok = setup_status(5000, {"articles": 5000, "chunks": 10,
                              "entities": 5, "relationships": 20})
     assert ok["ready"]
+
