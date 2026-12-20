@@ -161,3 +161,4 @@ pubmed_id in the 5,000 subset, but `scientific_papers/pubmed` has no IDs and
 zero text overlap (N=0 verified), so evaluation runs on the PubMedQA-context
 corpus instead. Everything else follows the PDF stack exactly.
 
+

@@ -573,3 +573,4 @@ def manual_comparison(pipeline, questions: list[dict], strategy: str | None = "s
                 os.fsync(f.fileno())
     return rows
 
+

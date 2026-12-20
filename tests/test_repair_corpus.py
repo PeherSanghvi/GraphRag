@@ -207,3 +207,4 @@ def test_reset_graph_confirmed_deletes_only_graph_labels_batched():
                for q in graph.queries)
     assert not any("DROP" in q or "CONSTRAINT" in q for q in graph.queries)
 
+

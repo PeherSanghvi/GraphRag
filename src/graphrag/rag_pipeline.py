@@ -366,3 +366,4 @@ def retrieve(query: str, top_k: int = 5, expand_graph: bool = True,
 def generate(query: str, chunks: list[RetrievedChunk]) -> dict:
     return _pipeline().generate(query, chunks)
 
+

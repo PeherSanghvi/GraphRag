@@ -126,3 +126,4 @@ ingest_graph → run_evaluation --manual-10 → run_evaluation → streamlit run
   generation N separate, resumable, real scores. Live run + screenshots
   NOT_VERIFIED until peher runs it. Tests: 167 passed, 6 skipped.
 
+

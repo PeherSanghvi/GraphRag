@@ -335,3 +335,4 @@ def rows_to_csv(rows: list[dict]) -> str:
                          for k, v in r.items()})
     return buf.getvalue()
 
+

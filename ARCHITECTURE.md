@@ -57,3 +57,4 @@ in UI); input validation on questions/top-k; retrieved text treated as untrusted
 - **Entity identity:** lowercase canonical name is the MERGE key; display_name
   preserves case; filtering is pure/testable without SciSpacy.
 
+

@@ -68,3 +68,4 @@ integration · P2 UI/UX/performance · P3 docs/maintainability.
 | 48 | P1 | Fast answers, no false insufficient-evidence | Streaming, short prompt, answer modest evidence | 52-86s answers; refusals; hash citations miscited | Reloads, big prompt, no output cap, 0.10 threshold | Cached pipeline, top_k=4, 900-char chunks, [1] citations, num_predict 350, streaming, threshold 0.02 + weak flag | test_overhaul payload/stream/threshold tests | FIXED (code); live timing NOT_VERIFIED |
 | 49 | P1 | Simple uniform UI, clean KG, no MENTIONS labels | 4 pages, equal sidebar rows, label-free edges | 7 pages, ragged buttons x2 fixes, clustered graph, toggle still showed MENTIONS | Button CSS; too many pages/nodes | Radio nav uniform rows; 4 PDF pages; labels permanently off, no toggle; KG 40-node default + plain legend | UI tests (radio, no toggle, 4 pages) | FIXED (code); visual NOT_VERIFIED pending restart+screenshot |
 
+

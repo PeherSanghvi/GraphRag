@@ -235,3 +235,4 @@ class LLMClient:
                 f"Start it with: ollama serve && ollama pull {s.ollama_model}") from e
         return data.get("message", {}).get("content", "")
 
+

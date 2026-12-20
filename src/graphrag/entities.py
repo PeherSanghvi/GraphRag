@@ -151,3 +151,4 @@ class SciSpacyExtractor:
                                     for ent in doc.ents)
                 for doc in nlp.pipe(texts, batch_size=32)]
 
+

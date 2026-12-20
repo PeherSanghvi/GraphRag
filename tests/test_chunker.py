@@ -59,3 +59,4 @@ def test_semantic_short_abstract_still_single_chunk(embedder):
     chunks = semantic_chunks("a", "One short sentence. Another short one.", embedder)
     assert len(chunks) == 1 and chunks[0].sentence_indices == (0, 1)
 
+

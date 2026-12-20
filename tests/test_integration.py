@@ -30,3 +30,4 @@ def test_llm_generation():
     from graphrag.llm import LLMClient
     assert LLMClient().complete("Reply briefly.", "Say OK.")
 
+
