@@ -22,7 +22,7 @@ estimated:
 | Embeddings | `all-MiniLM-L6-v2`, 384-d, Neo4j vector index (cosine) |
 | LLM | Local Ollama `llama3.2:3b-fast` (OpenAI / TGI also supported) |
 | Tests | **173 passed, 6 skipped** (skipped = live Neo4j/LLM/UI in CI-less VM) |
-| Evaluation | Retrieval complete at N=200/config; generation resumable, partial metrics visible live on the Model Evaluation page (see Evaluation) |
+| Evaluation | Config C `semantic_vector` (20 Dec 2026): Recall@5 **0.6178** · Recall@10 **0.6642** · MRR **0.9777** (retrieval N=200) · ROUGE-L **0.1489** · BERTScore F1 **0.8489** (generation N=25); other configs partial/resumable (see Evaluation) |
 
 ## What it does
 
@@ -155,6 +155,24 @@ honest text-match. Mappings and scores are never fabricated.
   `results/evaluation_aggregate.json` once the run completes — a high
   ROUGE score alone does not guarantee good answers, so per-question
   outputs (`results/evaluation_per_question.jsonl`) are kept for reading.
+
+### Results so far (verified live, 20 Dec 2026)
+
+Config **C — `semantic_vector`** (semantic chunks, vector-only / Traditional
+RAG), as displayed on the Model Evaluation page:
+
+| Metric | Score | N |
+|---|---:|---:|
+| Recall@5 | 0.6178 | retrieval N = 200 |
+| Recall@10 | 0.6642 | retrieval N = 200 |
+| MRR | 0.9777 | retrieval N = 200 |
+| ROUGE-L | 0.1489 | generation N = 25 |
+| BERTScore F1 | 0.8489 | generation N = 25 |
+
+These are the exact displayed values for this one configuration. The other
+configurations (A, B, D) are still partial/resumable, so their scores are
+not claimed here yet — they will be added from
+`results/evaluation_aggregate.json` as each completes, never estimated.
 
 ## LLM options
 
