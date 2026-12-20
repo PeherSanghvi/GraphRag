@@ -326,3 +326,4 @@ def test_ui_decluttered_no_metric_cards_or_refresh():
 
 
 
+
