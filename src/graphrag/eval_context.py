@@ -218,21 +218,62 @@ def evaluate_context(qa: list[dict], embedder, llm=None,
                                     entity_extractor=entity_extractor)
     gold = pipeline.gold_chunks_by_article()
     retrieval_qs = questions[:limit]
+
+    # Incremental partial outputs (2026-12-20 fix): write the real scores
+    # computed so far after every row, so the Model Evaluation page shows
+    # progress during a long/interrupted run instead of "Not evaluated
+    # yet" until the very end. Labelled partial in metadata; the final
+    # write below overwrites with the complete aggregate.
+    partial_ret_rows: list[dict] = []
+    partial_gen_rows: list[dict] = []
+
+    def _write_partial():
+        from .status import merge_partial_evaluation
+        agg, rows, progress = merge_partial_evaluation(
+            partial_ret_rows, partial_gen_rows)
+        if agg:
+            write_evaluation_outputs(
+                {"per_question": rows, "aggregate": agg,
+                 "metadata": {"mode": "pubmedqa_context", "partial": True,
+                              "progress": progress,
+                              "eval_corpus": EVAL_CORPUS_NOTE}},
+                results_dir)
+
+    def _on_retrieval_row(row):
+        partial_ret_rows.append(row)
+        _write_partial()
+
+    def _on_generation_row(row):
+        partial_gen_rows.append(row)
+        _write_partial()
+
     ret = evaluate(pipeline, retrieval_qs, gold,
                    results_dir / "evaluation_retrieval_checkpoint.jsonl",
                    configs=configs, top_k=10, generate_answers=False,
-                   compute_bertscore=False)
+                   compute_bertscore=False, on_row=_on_retrieval_row)
+    # Resumed rows are not re-emitted via on_row; seed partial state with
+    # the full retrieval result before the slow generation phase.
+    partial_ret_rows = list(ret["per_question"])
+    _write_partial()
     aggregate = {name: dict(values)
                  for name, values in ret["aggregate"].items()}
     per_question = ret["per_question"]
     gen_meta = None
     if generate and generate_limit > 0:
         gen_qs = questions[:min(generate_limit, limit)]
+        # Seed with already-completed generations from a previous run so
+        # partial scores include resumed work, not only new rows.
+        from .data import read_jsonl
+        gen_ckpt = results_dir / "evaluation_generation_checkpoint.jsonl"
+        if gen_ckpt.exists():
+            partial_gen_rows = list(read_jsonl(gen_ckpt))
+            _write_partial()
         gen = evaluate(pipeline, gen_qs, gold,
                        results_dir / "evaluation_generation_checkpoint.jsonl",
                        configs=configs, top_k=10, generate_answers=True,
                        generation_top_k=4,
-                       compute_bertscore=compute_bertscore)
+                       compute_bertscore=compute_bertscore,
+                       on_row=_on_generation_row)
         gen_meta = gen["metadata"]
         per_question = gen["per_question"]
         for name, values in gen["aggregate"].items():

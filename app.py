@@ -34,7 +34,7 @@ from graphrag.data import read_jsonl
 from graphrag.llm import LLMClient, LLMUnavailable
 from graphrag.status import (
     EVALUATION_COMMAND, INGEST_COMMAND, PAGE_GUIDE, aggregate_from_rows,
-    chunk_summary, eval_configs, evidence_origin,
+    chunk_summary, eval_configs, evidence_origin, merge_partial_evaluation,
     filter_articles, fmt_count, fmt_score, fmt_seconds, rows_to_csv,
     setup_status, truncate,
 )
@@ -80,6 +80,17 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child 
 .sidebar-stats {color:#B9CBE0 !important; font-size:.82rem; line-height:1.6;
   border-top:1px solid #22385A; margin-top:1.1rem; padding-top:.8rem;}
 .sidebar-stats * {color:#B9CBE0 !important;}
+/* Sidebar stat cards: same width rhythm and identical height as each
+   other (like the nav rows), filling the empty dark space cleanly. */
+.sidebar-section {color:#7E97B5 !important; font-size:.72rem; font-weight:700;
+  letter-spacing:.09em; text-transform:uppercase; margin:1.15rem 0 .45rem 0;}
+.sidebar-card {display:flex; align-items:center; justify-content:space-between;
+  width:100%; box-sizing:border-box; height:2.6rem; min-height:2.6rem;
+  max-height:2.6rem; padding:0 .85rem; margin:0 0 .45rem 0;
+  border-radius:10px; background:#16263F; border:1px solid #2A3E5C;}
+.sidebar-card-label {color:#B9CBE0 !important; font-size:.86rem; font-weight:600;}
+.sidebar-card-value {color:#FFFFFF !important; font-size:.95rem; font-weight:800;}
+.sidebar-card-value.accent {color:#55D6BE !important;}
 .card {background:#FFFFFF; border:1px solid #E0E6EF; border-radius:14px;
   padding:1rem 1.15rem; box-shadow:0 2px 10px rgba(16,29,49,.06);
   margin-bottom:1rem; overflow-wrap:anywhere;}
@@ -155,7 +166,7 @@ def load_chunks(strategy):
 
 
 @_cache_data(show_spinner=False)
-def _evaluation_cached(agg_stamp, per_stamp):
+def _evaluation_cached(agg_stamp, per_stamp, ret_stamp, gen_stamp):
     agg_path, per_path = Path(agg_stamp[0]), Path(per_stamp[0])
     agg, agg_error = None, None
     if agg_stamp[1] is not None:
@@ -164,16 +175,39 @@ def _evaluation_cached(agg_stamp, per_stamp):
         except (OSError, json.JSONDecodeError) as exc:
             agg_error = f"{agg_path.name} could not be parsed: {exc}"
     per_q = list(read_jsonl(per_path)) if per_stamp[1] is not None else []
-    mtimes = [s[1] for s in (agg_stamp, per_stamp) if s[1] is not None]
+    # Partial progress lives in the checkpoints during a long/resumed run;
+    # reading only the final files showed "Not evaluated yet" (2026-12-20).
+    ret_rows = (list(read_jsonl(Path(ret_stamp[0])))
+                if ret_stamp[1] is not None else [])
+    gen_rows = (list(read_jsonl(Path(gen_stamp[0])))
+                if gen_stamp[1] is not None else [])
+    partial_configs, partial_rows, progress = merge_partial_evaluation(
+        ret_rows, gen_rows)
+    stamps = (agg_stamp, per_stamp, ret_stamp, gen_stamp)
+    mtimes = [s[1] for s in stamps if s[1] is not None]
     modified = (datetime.fromtimestamp(max(mtimes) / 1e9).strftime("%Y-%m-%d %H:%M")
                 if mtimes else None)
-    return agg, per_q, agg_error, modified
+    # Checkpoints newer than the aggregate = a run is in progress (or was
+    # interrupted) after the last completed aggregate was written.
+    ckpt_mtime = max([s[1] for s in (ret_stamp, gen_stamp)
+                      if s[1] is not None], default=None)
+    partial_newer = bool(partial_configs) and (
+        agg_stamp[1] is None
+        or (ckpt_mtime is not None and ckpt_mtime > agg_stamp[1]))
+    return {"agg": agg, "per_q": per_q, "error": agg_error,
+            "modified": modified, "partial_configs": partial_configs,
+            "partial_rows": partial_rows, "progress": progress,
+            "partial_newer": partial_newer}
 
 
 def load_evaluation():
     return _evaluation_cached(
         _file_stamp(SETTINGS.results_dir / "evaluation_aggregate.json"),
-        _file_stamp(SETTINGS.results_dir / "evaluation_per_question.jsonl"))
+        _file_stamp(SETTINGS.results_dir / "evaluation_per_question.jsonl"),
+        _file_stamp(SETTINGS.results_dir
+                    / "evaluation_retrieval_checkpoint.jsonl"),
+        _file_stamp(SETTINGS.results_dir
+                    / "evaluation_generation_checkpoint.jsonl"))
 
 
 @contextmanager
@@ -271,18 +305,36 @@ def sidebar():
             unsafe_allow_html=True)
         st.radio("Navigation", PAGES, key="page",
                  label_visibility="collapsed")
-        stats = graph_stats()
-        if stats is None:
-            neo4j_line = "Neo4j: not reachable<br>Run: docker compose up -d"
-        else:
-            neo4j_line = (f"Neo4j: connected · {fmt_count(stats.get('articles'))} papers<br>"
-                          f"{fmt_count(stats.get('chunks'))} chunks · "
-                          f"{fmt_count(stats.get('entities'))} entities")
+        stats = graph_stats() or {}
         llm = llm_status()
-        llm_line = (f"LLM: {esc(llm.get('provider'))} · {esc(llm.get('model'))}"
-                    + (" ✅" if llm.get("ready") else " ⚠️ not ready"))
-        st.markdown(f"<div class='sidebar-stats'>{neo4j_line}<br>{llm_line}</div>",
-                    unsafe_allow_html=True)
+
+        def stat_card(label, value, accent=False):
+            cls = "sidebar-card-value accent" if accent else "sidebar-card-value"
+            return (f"<div class='sidebar-card'>"
+                    f"<span class='sidebar-card-label'>{esc(label)}</span>"
+                    f"<span class='{cls}'>{esc(value)}</span></div>")
+
+        # Uniform equal-size stat cards fill the sidebar cleanly (same
+        # 2.6rem height rhythm as the nav rows; no clutter, no new pages).
+        cards = ["<div class='sidebar-section'>Knowledge graph</div>",
+                 stat_card("Papers", fmt_count(stats.get("articles"))),
+                 stat_card("Chunks", fmt_count(stats.get("chunks"))),
+                 stat_card("Entities", fmt_count(stats.get("entities"))),
+                 stat_card("Relationships",
+                           fmt_count(stats.get("relationships"))),
+                 "<div class='sidebar-section'>System</div>",
+                 stat_card("Neo4j",
+                           "connected ✅" if stats else "not reachable ⚠️",
+                           accent=bool(stats)),
+                 stat_card("LLM",
+                           f"{llm.get('provider') or '—'} · "
+                           f"{llm.get('model') or '—'}"
+                           + (" ✅" if llm.get("ready") else " ⚠️"))]
+        st.markdown("".join(cards), unsafe_allow_html=True)
+        if not stats:
+            st.markdown("<div class='sidebar-stats'>Run: "
+                        "docker compose up -d</div>",
+                        unsafe_allow_html=True)
 
 
 def show_graph(nodes, edges, max_nodes=60, key_prefix="graph"):
@@ -641,10 +693,18 @@ def page_chunking():
 # ---------------- Page 4: Model Evaluation ----------------
 def page_evaluation():
     page_header("Model Evaluation")
-    agg, per_q, error, modified = load_evaluation()
+    ev = load_evaluation()
+    agg, per_q, error, modified = (ev["agg"], ev["per_q"], ev["error"],
+                                   ev["modified"])
     configs = eval_configs(agg)
     if not configs and per_q:
         configs = aggregate_from_rows(per_q)
+    # Partial checkpoint scores win when they are newer than the last
+    # completed aggregate (run in progress / interrupted / resumed).
+    is_partial = bool(ev["partial_newer"] and ev["partial_configs"])
+    if is_partial:
+        configs = ev["partial_configs"]
+        per_q = ev["partial_rows"] or per_q
     if error:
         st.error(error)
     if not configs:
@@ -655,6 +715,20 @@ def page_evaluation():
                    "because the 5,000-paper dataset has no PubMed IDs to "
                    "match questions against (matched N was honestly 0).")
         return
+    if is_partial:
+        prog = ev["progress"]
+        st.warning(
+            "Partial results — evaluation is in progress or was "
+            "interrupted (resumable, completed work is kept). "
+            f"Retrieval scored: {fmt_count(prog.get('retrieval_rows'))} "
+            "row(s) across configurations; answer generation scored: "
+            f"{fmt_count(prog.get('generation_rows'))} row(s), BERTScore F1 "
+            f"on {fmt_count(prog.get('bertscore_scored'))}. "
+            "Recall@5/10 and MRR below are final for the retrieval N shown; "
+            "ROUGE-L / BERTScore F1 cover completed generations only — "
+            "anything pending shows “Not evaluated”, never a made-up score. "
+            "Resume/finish with:")
+        st.code(EVALUATION_COMMAND, language="bash")
     st.caption(f"PubMedQA-context evaluation · results updated "
                f"{modified or 'unknown'} · scores are real, never padded.")
     names = sorted(configs)

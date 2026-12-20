@@ -207,18 +207,86 @@ def eval_configs(aggregate) -> dict:
         return {}
     return {k: v for k, v in aggregate.items() if isinstance(v, dict)}
 
+def dedupe_eval_rows(rows: list[dict]) -> list[dict]:
+    """Last row wins per (config, pubid) — checkpoint appends/retries."""
+    seen: dict = {}
+    unkeyed = []
+    for row in rows or []:
+        if row.get("config") and row.get("pubid") is not None:
+            seen[(row["config"], str(row["pubid"]))] = row
+        elif row.get("config"):
+            unkeyed.append(row)  # legacy rows without pubid: keep as-is
+    return unkeyed + list(seen.values())
+
+
 def aggregate_from_rows(rows: list[dict]) -> dict:
     """Aggregate real per-question rows (same means as evaluation.aggregate)."""
+    rows = dedupe_eval_rows(rows)
     out = {}
     for cfg in sorted({r.get("config") for r in rows if r.get("config")}):
         sub = [r for r in rows if r.get("config") == cfg]
-        entry = {"n": len(sub)}
+        evaluated = [r for r in sub
+                     if r.get("status") in (None, "completed")]
+        entry = {"n": len(sub), "n_evaluated": len(evaluated),
+                 "n_generate": sum(1 for r in sub if r.get("answer")),
+                 "metric_counts": {}}
         for key in ("recall@5", "recall@10", "mrr", "rouge_l",
-                    "bertscore_f1", "retrieval_latency_s"):
-            vals = [r[key] for r in sub if isinstance(r.get(key), (int, float))]
+                    "bertscore_f1", "retrieval_latency_s",
+                    "generation_latency_s"):
+            vals = [r[key] for r in evaluated
+                    if isinstance(r.get(key), (int, float))]
             entry[key] = round(sum(vals) / len(vals), 4) if vals else None
+            entry["metric_counts"][key] = len(vals)
         out[cfg] = entry
     return out
+
+
+def merge_partial_evaluation(retrieval_rows: list[dict],
+                             generation_rows: list[dict]):
+    """Real partial scores from the two evaluation checkpoints.
+
+    Root cause of the empty Model Evaluation page (2026-12-20): the final
+    aggregate/per-question files are written only when the whole run ends,
+    while progress lives in evaluation_retrieval_checkpoint.jsonl and
+    evaluation_generation_checkpoint.jsonl, which the UI never read — so a
+    long/interrupted/resumed run showed "Not evaluated yet" despite real
+    completed work. Retrieval metrics come from the retrieval checkpoint
+    (large N), ROUGE-L/BERTScore F1 from completed generations only;
+    pending metrics stay None (Not evaluated), never 0 or padded.
+    Returns (configs, display_rows, progress)."""
+    retrieval_rows = dedupe_eval_rows(retrieval_rows)
+    generation_rows = dedupe_eval_rows(generation_rows)
+    if not retrieval_rows and not generation_rows:
+        return {}, [], {}
+    configs = aggregate_from_rows(retrieval_rows or generation_rows)
+    gen_agg = aggregate_from_rows(generation_rows)
+    for name, gen in gen_agg.items():
+        entry = configs.setdefault(name, {"n": gen["n"],
+                                          "n_evaluated": gen["n_evaluated"],
+                                          "metric_counts": {}})
+        for key in ("rouge_l", "bertscore_f1", "generation_latency_s"):
+            entry[key] = gen.get(key)
+            entry.setdefault("metric_counts", {})[key] = \
+                gen["metric_counts"].get(key, 0)
+        entry["n_generate"] = gen["n"]
+        entry["n_generate_evaluated"] = gen["n_evaluated"]
+    for entry in configs.values():
+        entry.setdefault("n_generate", 0)
+        entry.setdefault("n_generate_evaluated", 0)
+    progress = {
+        "retrieval_rows": len(retrieval_rows),
+        "generation_rows": len(generation_rows),
+        "retrieval_per_config": {name: v["n"]
+                                 for name, v in configs.items()},
+        "generation_per_config": {name: v["n_generate"]
+                                  for name, v in configs.items()},
+        "bertscore_scored": sum(
+            1 for r in generation_rows
+            if isinstance(r.get("bertscore_f1"), (int, float))),
+    }
+    # Per-question table: generation rows carry answers + all metrics;
+    # fall back to retrieval rows while generation has not started.
+    return configs, (generation_rows or retrieval_rows), progress
 
 def eval_row_status(rows: list[dict]) -> dict:
     """Counts of incomplete rows; a missing answer/metric is not a 0 score."""

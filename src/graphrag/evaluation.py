@@ -308,7 +308,7 @@ def evaluate(pipeline, questions: list[dict],
              gold_chunks_by_article: dict[str, dict[str, set[str]]],
              results_path: Path, configs=CONFIGS, top_k: int = 10,
              generate_answers: bool = True, generation_top_k: int = 5,
-             compute_bertscore: bool = True) -> dict:
+             compute_bertscore: bool = True, on_row=None) -> dict:
     """Run the config comparison, resumably.
 
     Per (config, question): retrieve top_k, compute Recall@5/10 + MRR
@@ -340,6 +340,11 @@ def evaluate(pipeline, questions: list[dict],
                 f.flush()
                 os.fsync(f.fileno())
             preexisting_keys.add(key)
+        if on_row is not None:
+            try:
+                on_row(row)
+            except Exception:
+                pass  # partial-output writing must never kill evaluation
     wanted = {(c["name"], str(q["pubid"])) for c in configs for q in questions}
     resumed = retried = 0
     for cfg in configs:
