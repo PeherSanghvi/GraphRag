@@ -27,3 +27,4 @@ ABSTRACT = ("Metformin improves glycemic control in type 2 diabetes. "
             "The study concludes metformin remains first line therapy.")
 
 
+

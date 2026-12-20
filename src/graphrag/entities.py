@@ -152,3 +152,4 @@ class SciSpacyExtractor:
                 for doc in nlp.pipe(texts, batch_size=32)]
 
 
+

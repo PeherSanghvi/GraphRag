@@ -58,3 +58,4 @@ in UI); input validation on questions/top-k; retrieved text treated as untrusted
   preserves case; filtering is pure/testable without SciSpacy.
 
 
+

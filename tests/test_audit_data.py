@@ -413,3 +413,4 @@ def test_cosine_similarity_mismatch_and_zero():
         cosine_similarity([1.0], [1.0, 2.0])
 
 
+

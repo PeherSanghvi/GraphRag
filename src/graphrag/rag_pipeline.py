@@ -367,3 +367,4 @@ def generate(query: str, chunks: list[RetrievedChunk]) -> dict:
     return _pipeline().generate(query, chunks)
 
 
+

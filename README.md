@@ -220,3 +220,4 @@ the PDF stack exactly; no extra frameworks were introduced.
 
 `.env`, datasets, models and caches are git-ignored. Secrets live only in
 your local `.env` — never commit them.
+

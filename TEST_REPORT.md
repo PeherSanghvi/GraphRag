@@ -62,3 +62,4 @@ confirmation guard (fake Cypher), repair CLI dry-run→apply. Live repair/
 rebuild on peher's machine still pending — not claimed here.
 
 
+

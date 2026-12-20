@@ -69,3 +69,4 @@ integration · P2 UI/UX/performance · P3 docs/maintainability.
 | 49 | P1 | Simple uniform UI, clean KG, no MENTIONS labels | 4 pages, equal sidebar rows, label-free edges | 7 pages, ragged buttons x2 fixes, clustered graph, toggle still showed MENTIONS | Button CSS; too many pages/nodes | Radio nav uniform rows; 4 PDF pages; labels permanently off, no toggle; KG 40-node default + plain legend | UI tests (radio, no toggle, 4 pages) | FIXED (code); visual NOT_VERIFIED pending restart+screenshot |
 
 
+

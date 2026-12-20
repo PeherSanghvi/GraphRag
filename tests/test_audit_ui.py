@@ -325,3 +325,4 @@ def test_ui_decluttered_no_metric_cards_or_refresh():
     assert "_cache_resource" in source
 
 
+

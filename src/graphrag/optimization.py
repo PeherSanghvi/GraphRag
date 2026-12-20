@@ -245,3 +245,4 @@ def gds_rerank(graph, chunks: list[RetrievedChunk], algorithm: str = "pagerank",
     return ranked
 
 
+

@@ -94,3 +94,4 @@ def test_sidebar_uniform_stat_cards():
         assert f'stat_card("{label}"' in source
     assert source.count('stat_card("') == 6   # equal-size cards only
 
+
